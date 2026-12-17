@@ -10,6 +10,8 @@
  *    each behind a confirmation dialog.
  */
 
+import { summarize } from "../background/usage-history.js";
+
 /**
  * Thin client over the runtime messaging protocol. Matches the message
  * types handled in background/main.js.
@@ -23,6 +25,14 @@ class BackgroundClient {
   /** @param {object} settings */
   static saveSettings(settings) {
     return chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings });
+  }
+
+  /**
+   * @param {number} days
+   * @returns {Promise<{today: string, history: Record<string, Record<string, number>>}>}
+   */
+  static getStats(days) {
+    return chrome.runtime.sendMessage({ type: "GET_STATS", days });
   }
 
   /** @param {string} [domain] */
@@ -318,6 +328,93 @@ warnMinutesInput.addEventListener("change", async () => {
   await BackgroundClient.saveSettings(current);
 });
 
+// --- Usage stats -------------------------------------------------------------
+
+const statsChart = document.getElementById("stats-chart");
+const statsSummary = document.getElementById("stats-summary");
+const statsTableBody = document.querySelector("#stats-table tbody");
+const statsTable = document.getElementById("stats-table");
+const statsEmpty = document.getElementById("stats-empty");
+const statsAxisStart = document.getElementById("stats-axis-start");
+const statsPeriodButtons = document.querySelectorAll(".seg button[data-days]");
+let statsDays = 7;
+
+/** @param {number} seconds */
+function formatDuration(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+/** @param {string} dateKey 'YYYY-MM-DD' → "Mon 15 Mar" */
+function formatDay(dateKey) {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
+
+/** Renders the stats card (all synced devices) for the chosen period. */
+async function renderStats() {
+  const { today, history } = await BackgroundClient.getStats(statsDays);
+  const stats = summarize(history, today, statsDays);
+  const hasData = stats.totalSeconds > 0;
+
+  statsSummary.replaceChildren();
+  const total = document.createElement("strong");
+  total.textContent = formatDuration(stats.totalSeconds);
+  statsSummary.append(
+    total,
+    ` in ${statsDays} days · ${formatDuration(stats.averageSeconds)} / day on average`,
+  );
+
+  const max = Math.max(...stats.daily.map((d) => d.seconds), 1);
+  statsChart.setAttribute(
+    "aria-label",
+    `Daily time on tracked sites, last ${statsDays} days`,
+  );
+  statsChart.replaceChildren(
+    ...stats.daily.map(({ date, seconds }) => {
+      const bar = document.createElement("div");
+      bar.className = "stats-bar" + (date === today ? " is-today" : "");
+      bar.title = `${formatDay(date)}: ${formatDuration(seconds)}`;
+      const fill = document.createElement("span");
+      fill.style.height = `${(seconds / max) * 100}%`;
+      bar.append(fill);
+      return bar;
+    }),
+  );
+  statsAxisStart.textContent = formatDay(stats.daily[0].date);
+
+  statsTable.hidden = !hasData;
+  statsEmpty.hidden = hasData;
+  statsTableBody.replaceChildren(
+    ...stats.sites.map(({ domain, seconds, averageSeconds }) => {
+      const tr = document.createElement("tr");
+      for (const text of [domain, formatDuration(seconds), formatDuration(averageSeconds)]) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.append(td);
+      }
+      return tr;
+    }),
+  );
+}
+
+for (const button of statsPeriodButtons) {
+  button.addEventListener("click", () => {
+    statsDays = Number(button.dataset.days);
+    for (const b of statsPeriodButtons) {
+      b.setAttribute("aria-pressed", String(b === button));
+    }
+    void renderStats();
+  });
+}
+
 /** Loads state and renders the site list. */
 async function render() {
   const { settings, usage } = await BackgroundClient.getState();
@@ -325,6 +422,7 @@ async function render() {
   emptyEl.hidden = sites.length > 0;
   await renderTopics(settings);
   await renderWarnSetting(settings);
+  void renderStats();
   listEl.replaceChildren(
     ...sites.map((site) => {
       const row = new SiteRow(site, usage[site.domain] || null, {

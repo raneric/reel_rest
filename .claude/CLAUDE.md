@@ -23,6 +23,7 @@ src/background/usage-tracker.js # accrues active-tab time via events + 30s alarm
 src/background/site-blocker.js  # declarativeNetRequest dynamic rules, deterministic rule IDs
 src/background/badge-presenter.js# toolbar badge: minutes left on the focused site (pure badgeFor + chrome.action)
 src/background/warn-notifier.js # one-per-day "N minutes left" chrome.notifications warning
+src/background/usage-history.js# pure multi-day history helpers (prune, merge devices, fit sync quota, summarize) — also imported by the popup
 src/background/card-feed.js     # learning-card RSS refresh (Medium tag feeds) + cache
 src/background/settings-sync.js # settings sync across devices (chrome.storage.sync)
 src/background/config.js        # shared constants
@@ -35,7 +36,7 @@ src/blocked/*                   # the block page users land on
 - **No timers in the service worker.** MV3 kills workers aggressively. All correctness comes from event timestamps (`lastTick`) + the `usage-flush` alarm + persisted storage. A `setInterval`-based approach will silently lose or double-count time.
 - **Time accrues only on the focused active tab, and only while the user is active.** `UsageTracker.detectActiveDomain()` defines what counts; `chrome.idle` (`onStateChanged` → `isIdle`) pauses accrual when the user is AFK/locked; flushing clamps elapsed time (`MAX_CREDIT_SECONDS`) so sleep/hibernate never dumps hours into one tick.
 - **DNR rule IDs must stay deterministic** (`SiteBlocker.ruleIdFor` hashes the domain). Never generate random IDs — sync add/remove relies on stability across worker restarts.
-- **Storage shape:** `settings.sites` is keyed by base domain; `usage` records are `{date: 'YYYY-MM-DD', secondsUsed}`; `warned` maps domain → 'YYYY-MM-DD' last warned (per-day de-dup for warnings). `settingsMeta.updatedAt` timestamps the last local save; `settingsSync` (in `chrome.storage.sync`) holds the `{settings, updatedAt}` mirror; `usageSync:<deviceId>` items (in sync) hold each device's today-usage. Daily reset is implicit — records dated before today are ignored/reset by `LimitPolicy`, no midnight alarm exists.
+- **Storage shape:** `settings.sites` is keyed by base domain; `usage` records are `{date: 'YYYY-MM-DD', secondsUsed}`; `warned` maps domain → 'YYYY-MM-DD' last warned (per-day de-dup for warnings). `settingsMeta.updatedAt` timestamps the last local save; `settingsSync` (in `chrome.storage.sync`) holds the `{settings, updatedAt}` mirror; `usageSync:<deviceId>` items (in sync) hold each device's today-usage. `usageHistory` (local) is `{'YYYY-MM-DD': {domain: seconds}}`, 90 days, written alongside `usage` in `updateUsage`; `historySync:<deviceId>` (sync) mirrors the 29 finished days before today (≤7.5 KB, oldest days dropped first), pushed at most once a day from the usage tick (`historySyncedFor` marks the day). Daily reset is implicit — records dated before today are ignored/reset by `LimitPolicy`, no midnight alarm exists.
 - **Popup duplicates the over-limit check only for display.** The background worker is the single source of truth for actual blocking.
 
 ## Conventions
@@ -49,7 +50,7 @@ src/blocked/*                   # the block page users land on
 - [x] Tests: plain `node:test`, no dependencies. `tests/limit-policy.test.js` (clock frozen with `mock.timers`) and `tests/domain-matcher.test.js`. Run all with `node --test` from the repo root.
 - [x] Warning notification N minutes before a limit hits (`chrome.notifications`) — global `warnMinutesBefore` setting, fired once per domain per day from the usage tick.
 - [ ] "Pause for 5 minutes" grace period with confirmation friction.
-- [ ] Weekly/monthly usage stats view (usage history currently only keeps today).
+- [x] Weekly/monthly usage stats view — popup "Stats" card (7 / 30 days, daily bars + per-site totals), across all synced devices: `GET_STATS` → `repository.getUsageHistory(days)` merges local history, other devices' `historySync:*` past days, and today from `getAggregatedUsage()`. Remote history items idle >30 days are removed. "Reset usage" clears today only; past days stay in stats.
 - [x] Proper public-suffix handling in `DomainMatcher` — `src/background/public-suffixes.js` bundles the PSL ICANN section (regenerate via `node tools/generate-public-suffixes.mjs`).
 - [x] Extension icons (16/48/128 PNG in `src/assets`) + action badge showing remaining minutes (`badge-presenter.js`; global badge refreshed on focus/idle changes, each usage tick and every `enforce()`; red inside the warn window; reads aggregated usage).
 - [x] Sync settings across devices — `settings-sync.js` mirrors `settings` to `chrome.storage.sync` (`settingsSync` key: `{settings, updatedAt}`), newest-wins. Fresh installs (never saved locally) never push defaults. **Usage syncs too:** each device publishes its own today-usage to `usageSync:<deviceId>` (`repository.pushUsageToSync`, throttled); `getAggregatedUsage()` sums all devices' same-day records — read it (not `getAllUsage`) anywhere limits are evaluated. `warned` flags stay local (each device warns once).
