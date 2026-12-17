@@ -105,6 +105,7 @@ async function enforce() {
     .filter(([domain, site]) => LimitPolicy.isOverLimit(site, usage[domain]))
     .map(([domain]) => domain);
   await blocker.sync(overLimit);
+  await redirectOpenTabs(overLimit);
   // Limits or usage may have changed: refresh the focused site's badge.
   void badge.update(await tracker.detectActiveDomain());
 }
@@ -138,6 +139,9 @@ chrome.runtime.onStartup.addListener(async () => {
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === 'usage-flush') {
     await tracker.tick();
+    // Also publishes the tail a throttled push skipped (e.g. after the
+    // user left the site, when no further updateUsage call happens).
+    await repository.pushUsageToSync();
     await repository.pushHistoryToSync();
     await refreshCards();
   }
@@ -151,6 +155,20 @@ void (async () => {
   await blocker.hydrate();
   await enforce();
 })();
+
+// Another device published usage: re-evaluate right away, so a limit
+// reached elsewhere blocks here without waiting for the next tick.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'sync') return;
+  void (async () => {
+    for (const key of Object.keys(changes)) {
+      if (await repository.isRemoteUsageKey(key)) {
+        await enforce();
+        return;
+      }
+    }
+  })();
+});
 
 // Messages from the popup UI.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
