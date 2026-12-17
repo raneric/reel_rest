@@ -90,6 +90,22 @@ export function cleanText(raw) {
     .trim();
 }
 
+/** Average adult silent-reading speed used for "N min read". */
+const WORDS_PER_MINUTE = 230;
+
+/**
+ * Estimated reading time in whole minutes from an article's HTML body,
+ * or undefined when there is no body to measure. Pure.
+ * @param {string} html
+ * @returns {number|undefined}
+ */
+export function readingMinutes(html) {
+  if (!html) return undefined;
+  const words = cleanText(html).split(' ').filter(Boolean).length;
+  if (words < 50) return undefined; // a teaser, not the article
+  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+}
+
 /** First <foo>...</foo> or <foo><![CDATA[...]]></foo> content in `block`. */
 function extractTag(block, tag) {
   const match = block.match(
@@ -118,6 +134,7 @@ export function parseFeed(xml, topic) {
     const snippet = block.match(/medium-feed-snippet">([\s\S]{0,300}?)<\/p>/);
     const blurb = snippet ? cleanText(snippet[1]).slice(0, 200) : '';
     const pubDate = extractTag(block, 'pubDate');
+    const minutes = readingMinutes(extractTag(block, 'content:encoded'));
     cards.push({
       id: feedItemId(link),
       topic,
@@ -125,6 +142,7 @@ export function parseFeed(xml, topic) {
       blurb,
       url: link,
       source,
+      minutes,
       publishedAt: pubDate ? Date.parse(pubDate) || undefined : undefined,
     });
   }
