@@ -129,3 +129,27 @@ describe('LimitPolicy.accumulate', () => {
     assert.deepEqual(prev, usage(100));
   });
 });
+
+describe('LimitPolicy.isPaused', () => {
+  test('true only while the pause has not ended', () => {
+    const now = NOW.getTime();
+    assert.equal(LimitPolicy.isPaused(null), false);
+    assert.equal(LimitPolicy.isPaused({ date: TODAY, until: now + 1000 }), true);
+    assert.equal(LimitPolicy.isPaused({ date: TODAY, until: now }), false);
+    assert.equal(LimitPolicy.isPaused({ date: TODAY, until: now - 1 }), false);
+  });
+});
+
+describe('LimitPolicy.canPause', () => {
+  test('only when over the limit', () => {
+    assert.equal(LimitPolicy.canPause(site(), usage(599), null), false);
+    assert.equal(LimitPolicy.canPause(site(), usage(600), null), true);
+    assert.equal(LimitPolicy.canPause(undefined, usage(600), null), false);
+    assert.equal(LimitPolicy.canPause(site({ enabled: false }), usage(600), null), false);
+  });
+
+  test('once per site per day', () => {
+    assert.equal(LimitPolicy.canPause(site(), usage(600), { date: TODAY, until: 0 }), false);
+    assert.equal(LimitPolicy.canPause(site(), usage(600), { date: YESTERDAY, until: 0 }), true);
+  });
+});

@@ -18,6 +18,15 @@ export const DEFAULT_WARN_MINUTES = 5;
 /** Icon shown on limit-warning notifications (extension-relative path). */
 export const NOTIFICATION_ICON = "src/assets/icon128.png";
 
+// --- Pause ("5 more minutes") ----------------------------------------------
+
+/** Length of a pause that lifts a site's block (minutes). */
+export const PAUSE_MINUTES = 5;
+/** Wait on the block page before the pause can be confirmed (seconds). */
+export const PAUSE_WAIT_SECONDS = 30;
+/** chrome.alarms name prefix that ends a pause: "<prefix><domain>". */
+export const PAUSE_ALARM_PREFIX = "pause-end:";
+
 // --- Toolbar badge ----------------------------------------------------------
 
 /** Badge background while time remains (matches the popup accent). */

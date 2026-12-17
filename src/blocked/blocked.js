@@ -15,6 +15,7 @@ import { rotateCard, cardsForTopics, recordFeedback } from './card-picker.js';
 // Re-uses the feed's text cleaner so cards cached before a decoding fix
 // still render correctly (cleanText is idempotent on already-clean text).
 import { cleanText } from '../background/card-feed.js';
+import { PAUSE_MINUTES, PAUSE_WAIT_SECONDS } from '../background/config.js';
 
 const TOPIC_LABELS = {
   wellbeing: 'Wellbeing',
@@ -141,6 +142,117 @@ async function init() {
   await show();
 }
 
+// --- "5 more minutes" pause ---------------------------------------------------
+
+/** @param {number} seconds */
+function formatDuration(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/**
+ * Friction, in order: a deliberate click, a wait showing today's usage,
+ * then typing a phrase (paste disabled). The worker re-checks the
+ * once-per-day rule, so the page only shapes the experience.
+ * @param {string} domain
+ */
+async function initPause(domain) {
+  const status = await chrome.runtime.sendMessage({
+    type: 'GET_PAUSE_STATUS',
+    domain,
+  });
+  if (!status) return;
+  const section = document.getElementById('pause');
+  if (!status.canPause) {
+    // Only mention the pause once it has been used today.
+    if (status.pausedToday) {
+      section.hidden = false;
+      document.getElementById('pause-used').hidden = false;
+    }
+    return;
+  }
+  section.hidden = false;
+
+  const openBtn = document.getElementById('pause-open');
+  const panel = document.getElementById('pause-panel');
+  const wait = document.getElementById('pause-wait');
+  const form = document.getElementById('pause-form');
+  const countdown = document.getElementById('pause-countdown');
+  const meter = document.querySelector('.pause-meter');
+  const meterFill = document.getElementById('pause-meter-fill');
+  const input = document.getElementById('pause-phrase');
+  const confirmBtn = document.getElementById('pause-confirm');
+  const errorEl = document.getElementById('pause-error');
+  const expected = `I choose ${PAUSE_MINUTES} more minutes on ${domain}`;
+
+  openBtn.textContent = `I really need ${PAUSE_MINUTES} more minutes`;
+  confirmBtn.textContent = `Unblock for ${PAUSE_MINUTES} minutes`;
+  document.getElementById('pause-spent').textContent =
+    formatDuration(status.secondsUsedToday);
+  document.getElementById('pause-domain').textContent = domain;
+  document.getElementById('pause-expected').textContent = expected;
+  openBtn.hidden = false;
+
+  let timer = null;
+  openBtn.addEventListener('click', () => {
+    openBtn.hidden = true;
+    panel.hidden = false;
+    wait.hidden = false;
+    form.hidden = true;
+    const started = Date.now();
+    const step = () => {
+      const elapsed = (Date.now() - started) / 1000;
+      const left = Math.max(0, Math.ceil(PAUSE_WAIT_SECONDS - elapsed));
+      const pct = Math.min(100, (elapsed / PAUSE_WAIT_SECONDS) * 100);
+      countdown.textContent = String(left);
+      meterFill.style.width = `${pct}%`;
+      meter.setAttribute('aria-valuenow', String(Math.round(pct)));
+      if (left === 0) {
+        clearInterval(timer);
+        wait.hidden = true;
+        form.hidden = false;
+        input.focus();
+      }
+    };
+    step();
+    timer = setInterval(step, 250);
+  });
+
+  const normalize = (text) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+  input.addEventListener('paste', (event) => event.preventDefault());
+  input.addEventListener('drop', (event) => event.preventDefault());
+  input.addEventListener('input', () => {
+    confirmBtn.disabled = normalize(input.value) !== normalize(expected);
+  });
+
+  document.getElementById('pause-cancel').addEventListener('click', () => {
+    clearInterval(timer);
+    panel.hidden = true;
+    input.value = '';
+    confirmBtn.disabled = true;
+    openBtn.hidden = false;
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (normalize(input.value) !== normalize(expected)) return;
+    confirmBtn.disabled = true;
+    const result = await chrome.runtime.sendMessage({
+      type: 'START_PAUSE',
+      domain,
+    });
+    if (result?.ok) {
+      window.location.href = `https://${domain}/`;
+      return;
+    }
+    errorEl.textContent = 'This pause is no longer available today.';
+    errorEl.hidden = false;
+  });
+}
+
 init().catch(() => {
   // A card bug must never blank the page; the static message is already
   // rendered, so just keep the card hidden.
@@ -150,3 +262,12 @@ init().catch(() => {
   const topicHint = document.getElementById('topic-hint');
   if (topicHint) topicHint.hidden = true;
 });
+
+{
+  const domain = new URLSearchParams(window.location.search).get('domain');
+  if (domain) {
+    initPause(domain).catch(() => {
+      // The pause is optional; the block page works without it.
+    });
+  }
+}
