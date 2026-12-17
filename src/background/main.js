@@ -9,7 +9,8 @@ import { SiteBlocker } from './site-blocker.js';
 import { WarnNotifier } from './warn-notifier.js';
 import { LimitPolicy } from './limit-policy.js';
 import { DomainMatcher } from './domain-matcher.js';
-import { maybeRefresh } from './card-feed.js';
+import { maybeRefresh, fetchTopic } from './card-feed.js';
+import { customTopicId, toMediumTag } from './topic-tags.js';
 import { SettingsSync } from './settings-sync.js';
 import { BadgePresenter } from './badge-presenter.js';
 import { FLUSH_INTERVAL_MINUTES } from './config.js';
@@ -172,6 +173,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       case 'GET_STATS': {
         const days = Math.min(90, Math.max(1, Number(message.days) || 7));
         sendResponse(await repository.getUsageHistory(days));
+        break;
+      }
+      case 'CHECK_MEDIUM_TAG': {
+        // Options page: does this Medium tag have articles? (The feed is
+        // fetched here, where the medium.com host permission lives.)
+        const tag = toMediumTag(message.tag);
+        const items = tag ? await fetchTopic(customTopicId(tag)) : [];
+        sendResponse({
+          ok: items !== null,
+          tag,
+          count: items?.length ?? 0,
+          sampleTitle: items?.[0]?.title ?? null,
+        });
         break;
       }
       case 'RESET_USAGE':

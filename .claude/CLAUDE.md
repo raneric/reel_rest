@@ -25,6 +25,7 @@ src/background/badge-presenter.js# toolbar badge: minutes left on the focused si
 src/background/warn-notifier.js # one-per-day "N minutes left" chrome.notifications warning
 src/background/usage-history.js# pure multi-day history helpers (prune, merge devices, fit sync quota, summarize) — also imported by the popup
 src/background/card-feed.js     # learning-card RSS refresh (Medium tag feeds) + cache
+src/background/topic-tags.js    # pure helpers for custom card topics (any Medium tag, stored as "tag:<slug>")
 src/background/settings-sync.js # settings sync across devices (chrome.storage.sync)
 src/background/config.js        # shared constants
 src/popup/*                     # settings UI (talks to worker via messages only)
@@ -37,6 +38,7 @@ src/blocked/*                   # the block page users land on
 - **Time accrues only on the focused active tab, and only while the user is active.** `UsageTracker.detectActiveDomain()` defines what counts; `chrome.idle` (`onStateChanged` → `isIdle`) pauses accrual when the user is AFK/locked; flushing clamps elapsed time (`MAX_CREDIT_SECONDS`) so sleep/hibernate never dumps hours into one tick.
 - **DNR rule IDs must stay deterministic** (`SiteBlocker.ruleIdFor` hashes the domain). Never generate random IDs — sync add/remove relies on stability across worker restarts.
 - **Storage shape:** `settings.sites` is keyed by base domain; `usage` records are `{date: 'YYYY-MM-DD', secondsUsed}`; `warned` maps domain → 'YYYY-MM-DD' last warned (per-day de-dup for warnings). `settingsMeta.updatedAt` timestamps the last local save; `settingsSync` (in `chrome.storage.sync`) holds the `{settings, updatedAt}` mirror; `usageSync:<deviceId>` items (in sync) hold each device's today-usage. `usageHistory` (local) is `{'YYYY-MM-DD': {domain: seconds}}`, 90 days, written alongside `usage` in `updateUsage`; `historySync:<deviceId>` (sync) mirrors the 29 finished days before today (≤7.5 KB, oldest days dropped first), pushed at most once a day from the usage tick (`historySyncedFor` marks the day). Daily reset is implicit — records dated before today are ignored/reset by `LimitPolicy`, no midnight alarm exists.
+- **Card topics:** `settings.cardTopics` mixes preset ids (`TOPIC_FEEDS` keys) and up to 10 custom Medium tags as `tag:<slug>` (`topic-tags.js`); the options page checks a tag has articles (`CHECK_MEDIUM_TAG`) before saving it. `cardFeed.topics` lists the topics fetched within the TTL, so adding a topic fetches only that one.
 - **Popup duplicates the over-limit check only for display.** The background worker is the single source of truth for actual blocking.
 
 ## Conventions

@@ -11,6 +11,13 @@
  */
 
 import { summarize } from "../background/usage-history.js";
+import {
+  MAX_CUSTOM_TOPICS,
+  customTopicId,
+  customTopicLabel,
+  isCustomTopic,
+  toMediumTag,
+} from "../background/topic-tags.js";
 
 /**
  * Thin client over the runtime messaging protocol. Matches the message
@@ -35,6 +42,15 @@ class BackgroundClient {
     return chrome.runtime.sendMessage({ type: "GET_STATS", days });
   }
 
+  /**
+   * Asks the worker whether a Medium tag has articles.
+   * @param {string} tag
+   * @returns {Promise<{ok: boolean, tag: string|null, count: number, sampleTitle: string|null}>}
+   */
+  static checkMediumTag(tag) {
+    return chrome.runtime.sendMessage({ type: "CHECK_MEDIUM_TAG", tag });
+  }
+
   /** @param {string} [domain] */
   static resetUsage(domain) {
     return chrome.runtime.sendMessage({ type: "RESET_USAGE", domain });
@@ -51,6 +67,10 @@ const emptyEl = document.getElementById("empty-state");
 const confirmDialog = document.getElementById("confirm-dialog");
 const topicsSection = document.getElementById("topics-section");
 const topicsList = document.getElementById("topics-list");
+const customTopicForm = document.getElementById("custom-topic-form");
+const customTopicInput = document.getElementById("custom-topic-input");
+const customTopicAdd = document.getElementById("custom-topic-add");
+const customTopicStatus = document.getElementById("custom-topic-status");
 const warnSection = document.getElementById("warn-section");
 const warnMinutesInput = document.getElementById("warn-minutes");
 
@@ -276,38 +296,121 @@ class SiteRow {
 }
 
 /**
- * Options mode only: topic checkboxes for the block-page learning cards.
- * Uses SAVE_SETTINGS like every other settings change.
+ * Options mode only: topic chips for the block-page learning cards —
+ * the preset topics, then any custom Medium tags the user added (those
+ * carry a remove button; unchecking a preset just hides it). Uses
+ * SAVE_SETTINGS like every other settings change.
  */
 async function renderTopics(settings) {
   if (!IS_OPTIONS_MODE) return;
   topicsSection.hidden = false;
-  const chosen = new Set(settings.cardTopics ?? []);
-  const topics = Object.keys(TOPIC_LABELS);
-  topicsList.replaceChildren(
-    ...topics.map((topic) => {
-      const label = document.createElement("label");
-      label.className = "topic-check";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = chosen.has(topic);
-      box.addEventListener("change", async () => {
-        const next = box.checked
-          ? [...chosen, topic]
-          : [...chosen].filter((t) => t !== topic);
-        chosen.clear();
-        next.forEach((t) => chosen.add(t));
-        const { settings: current } = await BackgroundClient.getState();
-        current.cardTopics = [...chosen];
-        await BackgroundClient.saveSettings(current);
-      });
-      const text = document.createElement("span");
-      text.textContent = TOPIC_LABELS[topic];
-      label.append(box, text);
-      return label;
-    }),
-  );
+  const chosen = settings.cardTopics ?? [];
+  const chosenSet = new Set(chosen);
+
+  /** Re-reads settings, applies `change` to cardTopics, saves, re-renders. */
+  const updateTopics = async (change) => {
+    const { settings: current } = await BackgroundClient.getState();
+    current.cardTopics = change(current.cardTopics ?? []);
+    await BackgroundClient.saveSettings(current);
+    await renderTopics(current);
+  };
+
+  const presetChips = Object.keys(TOPIC_LABELS).map((topic) => {
+    const label = document.createElement("label");
+    label.className = "topic-check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = chosenSet.has(topic);
+    box.addEventListener("change", () =>
+      updateTopics((topics) =>
+        box.checked
+          ? [...new Set([...topics, topic])]
+          : topics.filter((t) => t !== topic),
+      ),
+    );
+    const text = document.createElement("span");
+    text.textContent = TOPIC_LABELS[topic];
+    label.append(box, text);
+    return label;
+  });
+
+  const customChips = chosen.filter(isCustomTopic).map((topic) => {
+    const chip = document.createElement("span");
+    chip.className = "topic-check topic-custom";
+    const text = document.createElement("span");
+    text.textContent = customTopicLabel(topic);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "topic-remove";
+    remove.textContent = "×";
+    remove.title = `Remove ${customTopicLabel(topic)}`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.addEventListener("click", () =>
+      updateTopics((topics) => topics.filter((t) => t !== topic)),
+    );
+    chip.append(text, remove);
+    return chip;
+  });
+
+  topicsList.replaceChildren(...presetChips, ...customChips);
+  customTopicInput.disabled = customChips.length >= MAX_CUSTOM_TOPICS;
+  customTopicInput.placeholder = customTopicInput.disabled
+    ? `Up to ${MAX_CUSTOM_TOPICS} custom topics; remove one to add another`
+    : "Add any Medium topic, e.g. stoicism";
 }
+
+/** Shows a one-line result under the custom-topic field. */
+function setTopicStatus(text, kind = "") {
+  customTopicStatus.textContent = text;
+  customTopicStatus.className = `hint custom-topic-status ${kind}`.trim();
+  customTopicStatus.hidden = !text;
+}
+
+customTopicForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const tag = toMediumTag(customTopicInput.value);
+  if (!tag) {
+    setTopicStatus("Type a topic, like \"stoicism\" or \"machine learning\".", "error");
+    return;
+  }
+  const { settings } = await BackgroundClient.getState();
+  const topics = settings.cardTopics ?? [];
+  if (topics.includes(customTopicId(tag))) {
+    setTopicStatus(`"${customTopicLabel(customTopicId(tag))}" is already in your topics.`);
+    return;
+  }
+  if (topics.filter(isCustomTopic).length >= MAX_CUSTOM_TOPICS) {
+    setTopicStatus(`You can add up to ${MAX_CUSTOM_TOPICS} custom topics.`, "error");
+    return;
+  }
+
+  customTopicAdd.disabled = true;
+  setTopicStatus(`Looking for "${tag}" articles on Medium…`);
+  try {
+    const result = await BackgroundClient.checkMediumTag(tag);
+    if (!result?.ok) {
+      setTopicStatus("Couldn't reach Medium. Check your connection and try again.", "error");
+      return;
+    }
+    if (result.count === 0) {
+      setTopicStatus(
+        `Medium has no recent articles tagged "${tag}". Try a broader word.`,
+        "error",
+      );
+      return;
+    }
+    settings.cardTopics = [...topics, customTopicId(tag)];
+    await BackgroundClient.saveSettings(settings);
+    customTopicInput.value = "";
+    setTopicStatus(
+      `Added "${customTopicLabel(customTopicId(tag))}" (${result.count} recent articles, e.g. "${result.sampleTitle}").`,
+      "ok",
+    );
+    await renderTopics(settings);
+  } finally {
+    customTopicAdd.disabled = false;
+  }
+});
 
 /**
  * Options mode only: the global "warn N minutes before the limit"
