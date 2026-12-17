@@ -2,24 +2,25 @@
   color-scheme: light dark;
   --fg: #1c1e21;
   --muted: #65676b;
+  --bg: #f4f5f7;
   --card: #ffffff;
   --border: #dddfe2;
   --accent: #1877f2;
   --accent-soft: #e7f0fe;
-  --ok: #2fa55a;
-  --ok-soft: #e4f3e9;
+  /* Per-topic art colours; overridden by .topic-* below. */
+  --t1: #4599ff;
+  --t2: #8a5cf6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --fg: #e4e6eb;
     --muted: #b0b3b8;
+    --bg: #18191a;
     --card: #242526;
     --border: #3e4042;
     --accent: #4599ff;
     --accent-soft: #1e2a3a;
-    --ok: #4ec572;
-    --ok-soft: #1e2f24;
   }
 }
 
@@ -30,22 +31,25 @@ body {
   place-items: center;
   font: 16px/1.6 system-ui, sans-serif;
   color: var(--fg);
-  background: var(--bg, transparent);
+  background: var(--bg);
 }
 
 main {
-  max-width: 480px;
-  padding: 2rem;
+  width: min(560px, 100%);
+  box-sizing: border-box;
+  padding: 2rem 1.25rem;
+}
+
+/* --- Block notice: short, so the reading below gets the attention ------ */
+
+.notice {
   text-align: center;
 }
 
-h1 {
-  font-size: 1.6rem;
-  margin-bottom: 0.5rem;
-}
-
-.lead {
+.eyebrow {
+  margin: 0;
   color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .domain {
@@ -53,20 +57,249 @@ h1 {
   font-weight: 600;
 }
 
-/* --- Learning card ------------------------------------------------------- */
-
-/* Reframes the card as a suggestion, separate from the block notice. */
-.card-intro {
-  margin: 28px 0 10px;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+  margin: 4px 0 2px;
 }
 
-/* Quiet pointer to the topic picker in the options page. */
+.lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* --- Reading section ----------------------------------------------------- */
+
+.hook {
+  margin: 32px 0 12px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Topic palettes: the art banner and alternative icons use these. */
+.topic-wellbeing { --t1: #2fa55a; --t2: #a3d977; }
+.topic-ai { --t1: #4599ff; --t2: #8a5cf6; }
+.topic-focus { --t1: #f08c2e; --t2: #f5c542; }
+.topic-science { --t1: #13a8a8; --t2: #4599ff; }
+.topic-philosophy { --t1: #7b5cd6; --t2: #d16ba5; }
+.topic-career { --t1: #2d6cdf; --t2: #2fb5a5; }
+.topic-space { --t1: #283c86; --t2: #7b5cd6; }
+.topic-history { --t1: #a0673a; --t2: #e0a85a; }
+.topic-design { --t1: #e5487b; --t2: #f08c2e; }
+.topic-money { --t1: #1f9d55; --t2: #c3b13a; }
+.topic-writing { --t1: #4b5563; --t2: #8a5cf6; }
+.topic-creativity { --t1: #f5a524; --t2: #e5487b; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  animation: card-in 0.35s ease-out both;
+}
+
+.card:hover {
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);
+  transform: translateY(-2px);
+}
+
+.card-art {
+  height: 96px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.25), transparent 45%),
+    linear-gradient(135deg, var(--t1), var(--t2));
+}
+
+.card-emoji {
+  font-size: 48px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+}
+
+.card-body {
+  padding: 16px 22px 20px;
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.badge {
+  font-weight: 700;
+  color: var(--t1);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.source::before,
+.minutes::before {
+  content: '·';
+  margin-right: 10px;
+}
+
+.minutes {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.card h2 {
+  font-size: 1.35rem;
+  line-height: 1.3;
+  margin: 0 0 8px;
+}
+
+.blurb {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin: 0 0 16px;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Primary CTA — unmistakably the suggested action. */
+.primary {
+  display: inline-flex;
+  align-items: center;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: 1rem;
+  padding: 10px 20px;
+  border-radius: 10px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.text-btn {
+  font: inherit;
+  font-size: 0.85rem;
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.text-btn:hover {
+  color: var(--fg);
+  background: var(--border);
+}
+
+#not-for-me:hover {
+  color: #b3413a;
+}
+
+/* --- Alternatives -------------------------------------------------------- */
+
+.alts {
+  margin-top: 18px;
+}
+
+.alts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.alt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.alt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.alt:hover {
+  border-color: var(--t1);
+  transform: translateX(2px);
+}
+
+.alt-emoji {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--t1), var(--t2));
+}
+
+.alt-text {
+  display: grid;
+  min-width: 0;
+}
+
+.alt-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alt-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- Footer -------------------------------------------------------------- */
+
+.tally {
+  margin: 22px 0 4px;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
 .topic-hint {
-  margin: 0 0 12px;
+  margin: 0;
+  text-align: center;
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -80,22 +313,8 @@ h1 {
   text-decoration: underline;
 }
 
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--accent);
-  border-radius: 10px;
-  padding: 18px 20px;
-  margin-top: 0;
-  text-align: left;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.07);
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-  animation: card-in 0.35s ease-out both;
-}
-
-.card:hover {
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
-  transform: translateY(-2px);
+[hidden] {
+  display: none !important;
 }
 
 @keyframes card-in {
@@ -110,138 +329,10 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card {
+  .card,
+  .primary,
+  .alt {
     animation: none;
+    transition: none;
   }
-}
-
-.card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 999px;
-}
-
-.badge.wellbeing,
-.badge.topic-wellbeing {
-  color: var(--ok);
-  background: var(--ok-soft);
-}
-
-.badge.ai,
-.badge.topic-ai,
-.badge.topic-science {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.badge.topic-focus {
-  color: var(--warn, #e5a13c);
-  background: var(--warn-soft, #f7ecd9);
-}
-
-.badge.topic-philosophy {
-  color: var(--muted);
-  background: var(--border);
-}
-
-.badge.topic-career {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-@media (prefers-color-scheme: dark) {
-  .badge.topic-focus {
-    color: #f0b25a;
-    background: #33291a;
-  }
-
-  .badge.topic-philosophy {
-    color: var(--muted);
-    background: var(--border);
-  }
-}
-
-.source {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.card h2 {
-  font-size: 1.05rem;
-  line-height: 1.4;
-  margin: 0 0 6px;
-}
-
-.card p {
-  color: var(--muted);
-  font-size: 0.9rem;
-  margin: 0 0 12px;
-}
-
-.card-link {
-  color: var(--accent);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-
-.card-link:hover {
-  text-decoration: underline;
-}
-
-.card-actions {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Primary CTA — unmistakably the suggested action. */
-.card-link.primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.9rem;
-  padding: 7px 14px;
-  border-radius: 8px;
-  text-decoration: none;
-  transition: filter 0.15s ease;
-}
-
-.card-link.primary:hover {
-  filter: brightness(1.08);
-  text-decoration: none;
-}
-
-.ghost {
-  font: inherit;
-  font-size: 0.85rem;
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 5px 12px;
-  cursor: pointer;
-}
-
-.ghost:hover {
-  color: var(--fg);
-}
-
-/* The 👎 button gets its own quiet "no thanks" hover. */
-#not-for-me:hover {
-  color: #b3413a;
-  border-color: #cf9d97;
 }
