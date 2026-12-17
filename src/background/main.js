@@ -11,10 +11,12 @@ import { LimitPolicy } from './limit-policy.js';
 import { DomainMatcher } from './domain-matcher.js';
 import { maybeRefresh } from './card-feed.js';
 import { SettingsSync } from './settings-sync.js';
+import { BadgePresenter } from './badge-presenter.js';
 import { FLUSH_INTERVAL_MINUTES } from './config.js';
 
 const blocker = new SiteBlocker();
 const warnNotifier = new WarnNotifier(repository);
+const badge = new BadgePresenter(repository);
 
 /** Refreshes the learning-card feed cache if it is stale (best effort). */
 async function refreshCards() {
@@ -68,8 +70,10 @@ async function redirectOpenTabs(overLimitDomains) {
 // Usage warnings deliberately ride only the alarm tick (not enforce()):
 // warnings at browser startup or on settings changes would be noise, and
 // the 30s tick bounds the delay to well under a minute.
-const tracker = new UsageTracker(repository, (evaluation) =>
-  syncBlocking(evaluation),
+const tracker = new UsageTracker(
+  repository,
+  (evaluation) => syncBlocking(evaluation),
+  (activeDomain) => badge.update(activeDomain),
 );
 tracker.start();
 
@@ -100,6 +104,8 @@ async function enforce() {
     .filter(([domain, site]) => LimitPolicy.isOverLimit(site, usage[domain]))
     .map(([domain]) => domain);
   await blocker.sync(overLimit);
+  // Limits or usage may have changed: refresh the focused site's badge.
+  void badge.update(await tracker.detectActiveDomain());
 }
 
 /** Creates the flush alarm if it does not exist yet. */
