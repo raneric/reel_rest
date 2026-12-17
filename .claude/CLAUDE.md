@@ -8,7 +8,7 @@ No build step — plain ES modules, loaded directly from this folder.
 
 - Load: `chrome://extensions` → Developer mode → **Load unpacked** → select this folder
 - After editing background code, click the extension's "Reload" arrow on `chrome://extensions` (or the popup's reload button) and refresh any open tabs
-- Validate changes: `node --check` every JS file; `python3 -c "import json; json.load(open('manifest.json'))"` for the manifest
+- Validate changes: `node --test` (runs `tests/*.test.js`); `node --check` every JS file; `python3 -c "import json; json.load(open('manifest.json'))"` for the manifest
 
 ## Architecture
 
@@ -45,7 +45,7 @@ src/blocked/*                   # the block page users land on
 
 ## Planned improvements (TODO)
 
-- [ ] Tests: `limit-policy.js` is pure — wire up Vitest (or plain `node:test`) first. `domain-matcher.js` already has `tests/domain-matcher.test.js` (`node --test tests/domain-matcher.test.js`).
+- [x] Tests: plain `node:test`, no dependencies. `tests/limit-policy.test.js` (clock frozen with `mock.timers`) and `tests/domain-matcher.test.js`. Run all with `node --test` from the repo root.
 - [x] Warning notification N minutes before a limit hits (`chrome.notifications`) — global `warnMinutesBefore` setting, fired once per domain per day from the usage tick.
 - [ ] "Pause for 5 minutes" grace period with confirmation friction.
 - [ ] Weekly/monthly usage stats view (usage history currently only keeps today).
