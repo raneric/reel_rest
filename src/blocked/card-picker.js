@@ -26,6 +26,7 @@ const READ_LOG_CAP = 500;
  * @property {string} url
  * @property {string} [source]
  * @property {number} [minutes] Estimated reading time, when known
+ * @property {string} [image] Cover image URL (Medium CDN only), when known
  * @property {number} [publishedAt]
  */
 

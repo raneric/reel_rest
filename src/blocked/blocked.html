@@ -15,14 +15,15 @@
       <p class="lead">It stays blocked until tomorrow.</p>
     </header>
 
-    <!-- Learning card: hidden until a card is successfully loaded,
     <!-- Reading suggestions: hidden until cards are successfully loaded,
          so the static message always stands on its own. -->
     <section id="reads" class="reads" hidden>
       <p class="hook">Swap the scroll for something worth your time:</p>
 
       <article id="card" class="card">
-        <div class="card-art" aria-hidden="true">
+        <div id="card-art" class="card-art" aria-hidden="true">
+          <img id="card-image" class="card-image" alt="" hidden
+            referrerpolicy="no-referrer" decoding="async" />
           <span id="card-emoji" class="card-emoji"></span>
         </div>
         <div class="card-body">

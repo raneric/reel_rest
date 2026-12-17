@@ -8,9 +8,12 @@
  * user's chosen topics (settings.cardTopics). User feedback — opening an
  * article (👍) or "Not for me" (👎) — feeds back into per-topic weights
  * and a disliked-card list via recordFeedback.
+ * Feed cards with a cover image show it (from Medium's image CDN, no
+ * referrer); everything else, and any image that fails to load, falls
+ * back to the topic-coloured emoji banner.
  * Every card-related failure must degrade gracefully to the static
- * message — the block itself always works, and this page never touches
- * the network.
+ * message — the block itself always works, and this page makes no
+ * requests of its own beyond those images.
  */
 
 import {
@@ -42,6 +45,34 @@ const TOPICS = {
 const ALTERNATIVES = 2;
 /** Max wait for the 👍 write before leaving the page for the article. */
 const FEEDBACK_WAIT_MS = 300;
+
+/** Only https images are ever put in an <img> (the feed already limits
+ * them to Medium's CDN; this guards stale or hand-edited caches). */
+const imageOf = (card) =>
+  typeof card?.image === 'string' && card.image.startsWith('https://')
+    ? card.image
+    : null;
+
+/**
+ * Points `img` at `src` and marks `container` with .has-image; with no
+ * src, or once loading fails, hides the image so the emoji beneath it
+ * shows instead.
+ */
+function setImage(img, container, src) {
+  container.classList.toggle('has-image', Boolean(src));
+  img.onerror = null;
+  if (!src) {
+    img.removeAttribute('src');
+    img.hidden = true;
+    return;
+  }
+  img.onerror = () => {
+    img.hidden = true;
+    container.classList.remove('has-image');
+  };
+  img.hidden = false;
+  img.src = src;
+}
 
 const topicOf = (card) =>
   TOPICS[card?.topic] ?? { label: card?.topic ?? 'Read', emoji: '📖' };
@@ -89,6 +120,11 @@ function renderFeatured(card) {
   const topic = topicOf(card);
   cardEl.className = `card topic-${card.topic ?? 'other'}`;
   document.getElementById('card-emoji').textContent = topic.emoji;
+  setImage(
+    document.getElementById('card-image'),
+    document.getElementById('card-art'),
+    imageOf(card),
+  );
   document.getElementById('card-badge').textContent = topic.label;
 
   const source = document.getElementById('card-source');
@@ -135,6 +171,13 @@ function renderAlternatives(alts) {
     emoji.className = 'alt-emoji';
     emoji.setAttribute('aria-hidden', 'true');
     emoji.textContent = topic.emoji;
+    const thumb = document.createElement('img');
+    thumb.className = 'alt-image';
+    thumb.alt = '';
+    thumb.referrerPolicy = 'no-referrer';
+    thumb.decoding = 'async';
+    emoji.append(thumb);
+    setImage(thumb, emoji, imageOf(card));
 
     const text = document.createElement('span');
     text.className = 'alt-text';

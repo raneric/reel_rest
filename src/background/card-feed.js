@@ -3,8 +3,9 @@
  * for the user's chosen topics (only on a stale TTL — no dedicated
  * alarm), parses items with regex because MV3 service workers have no
  * DOMParser, and caches to chrome.storage.local. The bundled deck in
- * src/blocked/cards.json is always the offline fallback; the block page
- * itself never touches the network.
+ * src/blocked/cards.json is always the offline fallback. The block page
+ * makes no requests of its own; it only loads cached cards' cover
+ * images from Medium's image CDN (with no referrer).
  */
 
 import { CARD_FEED_KEY, CARD_REFRESH_TTL_MS, TOPIC_FEEDS } from './config.js';
@@ -106,6 +107,32 @@ export function readingMinutes(html) {
   return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
 }
 
+/** Hosts Medium serves article images from. Anything else (notably its
+ * 1x1 tracking pixel on medium.com/_/stat) is never shown. */
+const IMAGE_HOSTS = new Set(['miro.medium.com', 'cdn-images-1.medium.com']);
+
+/**
+ * First real article image in a feed item, or undefined. Pure.
+ * @param {string} block Raw <item> XML (entities still encoded)
+ * @returns {string|undefined}
+ */
+export function extractImage(block) {
+  if (!block) return undefined;
+  const srcs = block.matchAll(/<img[^>]*?\ssrc=["']([^"']+)["']/gi);
+  for (const [, raw] of srcs) {
+    const src = decodeEntities(raw).replace(/&amp;/g, '&');
+    try {
+      const url = new URL(src);
+      if (url.protocol === 'https:' && IMAGE_HOSTS.has(url.hostname)) {
+        return url.href;
+      }
+    } catch {
+      // Not a URL; try the next one.
+    }
+  }
+  return undefined;
+}
+
 /** First <foo>...</foo> or <foo><![CDATA[...]]></foo> content in `block`. */
 function extractTag(block, tag) {
   const match = block.match(
@@ -143,6 +170,7 @@ export function parseFeed(xml, topic) {
       url: link,
       source,
       minutes,
+      image: extractImage(block),
       publishedAt: pubDate ? Date.parse(pubDate) || undefined : undefined,
     });
   }

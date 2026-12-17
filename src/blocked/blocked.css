@@ -117,6 +117,31 @@ h1 {
     linear-gradient(135deg, var(--t1), var(--t2));
 }
 
+.card-art,
+.alt-emoji {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Cover image sits over the emoji banner; if it fails it is hidden and
+   the banner shows through. */
+.card-image,
+.alt-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-art.has-image {
+  height: 200px;
+}
+
+.card-art.has-image .card-emoji {
+  display: none;
+}
+
 .card-emoji {
   font-size: 48px;
   line-height: 1;
