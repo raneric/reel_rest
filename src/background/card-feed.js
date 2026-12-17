@@ -8,7 +8,8 @@
  * images from Medium's image CDN (with no referrer).
  */
 
-import { CARD_FEED_KEY, CARD_REFRESH_TTL_MS, TOPIC_FEEDS } from './config.js';
+import { CARD_FEED_KEY, CARD_REFRESH_TTL_MS } from './config.js';
+import { feedSlugFor } from './topic-tags.js';
 
 const MEDIUM_FEED_BASE = 'https://medium.com/feed/tag/';
 /** Bump when parseFeed gains fields, so older caches refresh right away
@@ -180,7 +181,7 @@ export function parseFeed(xml, topic) {
   return cards;
 }
 
-/** @returns {Promise<{byTopic: Object, fetchedAt: number, version?: number}|null>} */
+/** @returns {Promise<{byTopic: Object, topics?: string[], fetchedAt: number, version?: number}|null>} */
 async function readCache() {
   try {
     const result = await chrome.storage.local.get(CARD_FEED_KEY);
@@ -191,44 +192,77 @@ async function readCache() {
 }
 
 /**
- * Refreshes the cache when stale. Fetches only the user's chosen topics,
- * silently skipping any feed that fails (bundled deck covers the gap).
+ * Refreshes the cache when stale, or fetches just the new ones when the
+ * chosen topics change (preset or custom Medium tags). Fetches only the
+ * user's chosen topics, silently skipping any feed that fails (bundled
+ * deck covers the gap).
  * @param {import('./repository.js').Settings} settings
  * @param {number} [now=Date.now()] Injectable for tests
  * @returns {Promise<void>}
  */
 export async function maybeRefresh(settings, now = Date.now()) {
-  const topics = (settings.cardTopics ?? []).filter((t) => TOPIC_FEEDS[t]);
+  const topics = [...new Set(settings.cardTopics ?? [])].filter(feedSlugFor);
+  if (topics.length === 0) return;
   const cache = await readCache();
-  if (
-    cache &&
-    cache.version === CACHE_VERSION &&
-    topics.length > 0 &&
-    now - cache.fetchedAt < CARD_REFRESH_TTL_MS
-  ) {
-    return;
-  }
+  const fresh =
+    cache?.version === CACHE_VERSION &&
+    Array.isArray(cache.topics) &&
+    now - cache.fetchedAt < CARD_REFRESH_TTL_MS;
+  // Within the TTL only newly chosen topics are fetched (e.g. a custom
+  // tag just added in options); the rest are carried over.
+  const toFetch = fresh ? topics.filter((t) => !cache.topics.includes(t)) : topics;
+  const removed = fresh && cache.topics.some((t) => !topics.includes(t));
+  if (toFetch.length === 0 && !removed) return;
+
+  // Start from whatever is cached for the chosen topics, so a feed that
+  // fails now keeps its older items instead of vanishing.
   const byTopic = {};
+  for (const t of topics) if (cache?.byTopic?.[t]) byTopic[t] = cache.byTopic[t];
+  // Topics fetched within the TTL; a failed fetch stays out so the next
+  // tick retries it.
+  const covered = fresh ? topics.filter((t) => cache.topics.includes(t)) : [];
+  let fetched = 0;
   await Promise.all(
-    topics.map(async (topic) => {
-      try {
-        const res = await fetch(MEDIUM_FEED_BASE + TOPIC_FEEDS[topic]);
-        if (!res.ok) return;
-        const xml = await res.text();
-        const items = parseFeed(xml, topic).slice(0, 20);
-        if (items.length > 0) byTopic[topic] = items;
-      } catch {
-        // Offline or feed unavailable: the bundled deck covers it.
-      }
+    toFetch.map(async (topic) => {
+      const items = await fetchTopic(topic);
+      if (items === null) return;
+      fetched += 1;
+      covered.push(topic);
+      if (items.length > 0) byTopic[topic] = items;
+      else delete byTopic[topic];
     }),
   );
-  if (Object.keys(byTopic).length === 0) return;
+  // Nothing fetched (offline): keep the old cache and retry next tick.
+  if (toFetch.length > 0 && fetched === 0 && !removed) return;
   try {
     await chrome.storage.local.set({
-      [CARD_FEED_KEY]: { byTopic, fetchedAt: now, version: CACHE_VERSION },
+      [CARD_FEED_KEY]: {
+        byTopic,
+        topics: covered,
+        fetchedAt: fresh ? cache.fetchedAt : now,
+        version: CACHE_VERSION,
+      },
     });
   } catch {
     // Cache write is best-effort; nothing breaks without it.
+  }
+}
+
+/**
+ * Fetches and parses one topic's Medium tag feed (max 20 items).
+ * @param {string} topic Preset id or custom "tag:<slug>"
+ * @returns {Promise<import('./card-picker.js').LearningCard[]|null>}
+ *   null when the feed couldn't be fetched at all
+ */
+export async function fetchTopic(topic) {
+  const slug = feedSlugFor(topic);
+  if (!slug) return null;
+  try {
+    const res = await fetch(MEDIUM_FEED_BASE + encodeURIComponent(slug));
+    if (!res.ok) return res.status === 404 ? [] : null;
+    return parseFeed(await res.text(), topic).slice(0, 20);
+  } catch {
+    return null; // offline or feed unavailable: the bundled deck covers it
   }
 }
 

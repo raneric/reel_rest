@@ -347,6 +347,65 @@ body.options-mode .limit-label {
   outline-offset: 1px;
 }
 
+/* Custom Medium-tag chips: always "on", removed with the × button. */
+.topic-custom {
+  cursor: default;
+  padding-right: 4px;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.topic-custom::before {
+  content: "#";
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.topic-remove {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.topic-remove:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.custom-topic {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.custom-topic input {
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-topic-status {
+  margin: 6px 0 0;
+}
+
+.custom-topic-status.error {
+  color: #d93025;
+}
+
+.custom-topic-status.ok {
+  color: #2fa55a;
+}
+
 .options-link {
   margin-top: 12px;
   font-size: 12px;

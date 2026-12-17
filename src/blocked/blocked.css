@@ -91,6 +91,7 @@ h1 {
 .topic-money { --t1: #1f9d55; --t2: #c3b13a; }
 .topic-writing { --t1: #4b5563; --t2: #8a5cf6; }
 .topic-creativity { --t1: #f5a524; --t2: #e5487b; }
+.topic-custom { --t1: #0f9d8a; --t2: #5b6cf0; }
 
 .card {
   background: var(--card);

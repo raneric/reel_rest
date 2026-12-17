@@ -50,6 +50,13 @@
       <h2 class="section-title">Learning card topics</h2>
       <p class="hint">Choose what to read when a site is blocked.</p>
       <div id="topics-list" class="topics"></div>
+      <form id="custom-topic-form" class="custom-topic">
+        <input id="custom-topic-input" type="text" maxlength="80"
+          placeholder="Add any Medium topic, e.g. stoicism"
+          aria-label="Add a Medium topic" autocomplete="off" />
+        <button type="submit" id="custom-topic-add">Add</button>
+      </form>
+      <p id="custom-topic-status" class="hint custom-topic-status" hidden></p>
     </section>
 
     <!-- Options mode only: limit-warning notifications. -->

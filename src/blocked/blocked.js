@@ -25,6 +25,7 @@ import {
 // Re-uses the feed's text cleaner so cards cached before a decoding fix
 // still render correctly (cleanText is idempotent on already-clean text).
 import { cleanText } from '../background/card-feed.js';
+import { isCustomTopic, customTopicLabel } from '../background/topic-tags.js';
 
 const TOPICS = {
   wellbeing: { label: 'Wellbeing', emoji: '🌱' },
@@ -74,8 +75,15 @@ function setImage(img, container, src) {
   img.src = src;
 }
 
-const topicOf = (card) =>
-  TOPICS[card?.topic] ?? { label: card?.topic ?? 'Read', emoji: '📖' };
+/** Label, emoji and CSS class for a card's topic (preset or custom tag). */
+function topicOf(card) {
+  const topic = card?.topic;
+  if (Object.hasOwn(TOPICS, topic)) return { ...TOPICS[topic], cls: `topic-${topic}` };
+  if (isCustomTopic(topic)) {
+    return { label: customTopicLabel(topic), emoji: '🏷️', cls: 'topic-custom' };
+  }
+  return { label: 'Read', emoji: '📖', cls: 'topic-other' };
+}
 
 /** @returns {Promise<{version: number, cards: Array}|null>} */
 async function loadDeck() {
@@ -118,7 +126,7 @@ let shown = [];
 function renderFeatured(card) {
   const cardEl = document.getElementById('card');
   const topic = topicOf(card);
-  cardEl.className = `card topic-${card.topic ?? 'other'}`;
+  cardEl.className = `card ${topic.cls}`;
   document.getElementById('card-emoji').textContent = topic.emoji;
   setImage(
     document.getElementById('card-image'),
@@ -165,7 +173,7 @@ function renderAlternatives(alts) {
     const topic = topicOf(card);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `alt topic-${card.topic ?? 'other'}`;
+    btn.className = `alt ${topic.cls}`;
 
     const emoji = document.createElement('span');
     emoji.className = 'alt-emoji';
