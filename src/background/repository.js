@@ -180,6 +180,17 @@ class UsageRepository {
   }
 
   /**
+   * True when `key` is another device's usage sync item (not this one's).
+   * @param {string} key
+   */
+  async isRemoteUsageKey(key) {
+    return (
+      key.startsWith(USAGE_SYNC_PREFIX) &&
+      key !== USAGE_SYNC_PREFIX + (await this.getDeviceId())
+    );
+  }
+
+  /**
    * Publishes today's local usage to this device's sync item. Throttled
    * (focus events flush more often than sync write quotas like) and best
    * effort: on failure the next flush/tick retries.
