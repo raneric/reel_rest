@@ -14,12 +14,27 @@ const WEIGHT_FLOOR = 0.15;
 const DEFAULT_SCORE = 1;
 /** Disliked-card ids are kept bounded; oldest entries fall off first. */
 const DISLIKED_CAP = 200;
+/** Read log ('YYYY-MM-DD' per opened article) is kept bounded too. */
+const READ_LOG_CAP = 500;
+
+/**
+ * @typedef {Object} LearningCard
+ * @property {string} id
+ * @property {string} [topic]
+ * @property {string} title
+ * @property {string} [blurb]
+ * @property {string} url
+ * @property {string} [source]
+ * @property {number} [minutes] Estimated reading time, when known
+ * @property {number} [publishedAt]
+ */
 
 /**
  * @typedef {Object} CardState
  * @property {string[]} seenIds
  * @property {string[]} dislikedIds
  * @property {Object<string, number>} topicScores
+ * @property {string[]} readLog 'YYYY-MM-DD' of each article opened
  */
 
 /** @typedef {{card: LearningCard, nextSeen: string[]}|null} PickResult */
@@ -118,9 +133,61 @@ export function pickNext(cards, seenIds, options = {}) {
   return { card, nextSeen };
 }
 
+/**
+ * Picks up to `count` distinct cards in one go (featured + alternatives),
+ * each with the same unseen-first / weighted rules as pickNext. Pure.
+ * @param {LearningCard[]} cards
+ * @param {string[]} seenIds
+ * @param {number} count
+ * @param {{excludedIds?: string[], topicScores?: Object<string, number>|null, rng?: () => number}} [options]
+ * @returns {{cards: LearningCard[], nextSeen: string[]}}
+ */
+export function pickSeveral(cards, seenIds, count, options = {}) {
+  const picked = [];
+  let seen = seenIds;
+  for (let i = 0; i < count; i += 1) {
+    const pickedIds = picked.map((c) => c.id);
+    // Never offer the same card twice on one screen, even after the
+    // seen-list wraps around.
+    const available = cards.filter((c) => c?.id && !pickedIds.includes(c.id));
+    if (available.length === 0) break;
+    const result = pickNext(available, seen, options);
+    if (!result) break;
+    picked.push(result.card);
+    // On wrap-around pickNext restarts the seen-list from one card; keep
+    // the cards already picked on this screen in it as well.
+    seen = result.nextSeen.length === 1 && pickedIds.length > 0
+      ? [...pickedIds, ...result.nextSeen]
+      : result.nextSeen;
+  }
+  return { cards: picked, nextSeen: seen };
+}
+
+/**
+ * Number of articles opened within the last `days` days (today included).
+ * Pure; dates are local 'YYYY-MM-DD' strings, so string compare works.
+ * @param {string[]} readLog
+ * @param {number} days
+ * @param {Date} [now]
+ */
+export function countRecentReads(readLog, days, now = new Date()) {
+  if (!Array.isArray(readLog)) return 0;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
+  const from = localDateKey(start);
+  return readLog.filter((d) => typeof d === 'string' && d >= from).length;
+}
+
+/** Local 'YYYY-MM-DD' (same format as the worker's todayKey). */
+export function localDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 /** @returns {Promise<CardState>} */
 async function readCardState() {
-  const fallback = { seenIds: [], dislikedIds: [], topicScores: {} };
+  const fallback = { seenIds: [], dislikedIds: [], topicScores: {}, readLog: [] };
   try {
     const result = await chrome.storage.local.get('cardState');
     const state = result?.cardState ?? {};
@@ -128,6 +195,7 @@ async function readCardState() {
       seenIds: Array.isArray(state.seenIds) ? state.seenIds : [],
       dislikedIds: Array.isArray(state.dislikedIds) ? state.dislikedIds : [],
       topicScores: state.topicScores ?? {},
+      readLog: Array.isArray(state.readLog) ? state.readLog : [],
     };
   } catch {
     return fallback;
@@ -158,8 +226,43 @@ export async function rotateCard(cards) {
 }
 
 /**
+ * Like rotateCard, but returns up to `count` distinct cards: the first
+ * is featured, the rest are offered as alternatives.
+ * @param {LearningCard[]} cards
+ * @param {number} count
+ * @returns {Promise<LearningCard[]>}
+ */
+export async function rotateCards(cards, count) {
+  const state = await readCardState();
+  const picked = pickSeveral(cards, state.seenIds, count, {
+    excludedIds: state.dislikedIds,
+    topicScores: state.topicScores,
+  });
+  if (picked.cards.length === 0) return [];
+  try {
+    await chrome.storage.local.set({
+      cardState: { ...state, seenIds: picked.nextSeen },
+    });
+  } catch {
+    // Worst case is a repeat next time; never block the cards.
+  }
+  return picked.cards;
+}
+
+/**
+ * How many articles the user opened from this page in the last `days`.
+ * @param {number} days
+ * @returns {Promise<number>}
+ */
+export async function getRecentReadCount(days) {
+  const state = await readCardState();
+  return countRecentReads(state.readLog, days);
+}
+
+/**
  * Records user feedback for the card currently on screen. A 👍 ("Read
- * the article" click) only boosts the topic; a 👎 ("Not for me") also
+ * the article" click) boosts the topic and logs a read for the
+ * "articles read this week" tally; a 👎 ("Not for me") also
  * excludes the card id from future picks. Fire-and-forget friendly:
  * every failure is swallowed — feedback must never break the page.
  * @param {LearningCard|null} card
@@ -177,8 +280,12 @@ export async function recordFeedback(card, feedback) {
       feedback === 'dislike' && card.id
         ? [...state.dislikedIds, card.id].slice(-DISLIKED_CAP)
         : state.dislikedIds;
+    const readLog =
+      feedback === 'like'
+        ? [...state.readLog, localDateKey()].slice(-READ_LOG_CAP)
+        : state.readLog;
     await chrome.storage.local.set({
-      cardState: { ...state, topicScores, dislikedIds },
+      cardState: { ...state, topicScores, dislikedIds, readLog },
     });
   } catch {
     // Feedback is best-effort; the block page works without it.

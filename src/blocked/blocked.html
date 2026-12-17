@@ -7,42 +7,57 @@
 </head>
 <body>
   <main>
-    <h1>Time's up for today 🌿</h1>
-    <p class="lead">
-      You've reached your daily limit on
-      <span class="domain" id="domain">this site</span>.
-      It stays blocked until tomorrow. Come back refreshed.
-    </p>
+    <header class="notice">
+      <p class="eyebrow">
+        🌿 Time's up on <span class="domain" id="domain">this site</span>
+      </p>
+      <h1 id="headline">That's enough scrolling for today.</h1>
+      <p class="lead">It stays blocked until tomorrow.</p>
+    </header>
 
-    <!-- Learning card: hidden until a card is successfully loaded,
+    <!-- Reading suggestions: hidden until cards are successfully loaded,
          so the static message always stands on its own. -->
-    <p id="card-intro" class="card-intro" hidden>
-      ✨ While you're here, here's something worth reading
-    </p>
-    <p id="topic-hint" class="topic-hint" hidden>
-      Prefer other topics?
-      <a href="../popup/popup.html?view=options" target="_blank"
-        rel="noopener noreferrer">Pick them in options ↗</a
-      >
-    </p>
-    <section id="card" class="card" hidden>
-      <div class="card-top">
-        <span id="card-badge" class="badge"></span>
-        <span id="card-source" class="source"></span>
+    <section id="reads" class="reads" hidden>
+      <p class="hook">Swap the scroll for something worth your time:</p>
+
+      <article id="card" class="card">
+        <div class="card-art" aria-hidden="true">
+          <span id="card-emoji" class="card-emoji"></span>
+        </div>
+        <div class="card-body">
+          <div class="card-meta">
+            <span id="card-badge" class="badge"></span>
+            <span id="card-source" class="source"></span>
+            <span id="card-minutes" class="minutes"></span>
+          </div>
+          <h2 id="card-title"></h2>
+          <p id="card-blurb" class="blurb"></p>
+          <div class="card-actions">
+            <a id="card-link" class="primary">Start reading →</a>
+            <button id="not-for-me" class="text-btn" type="button">
+              Not for me
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <div id="alts" class="alts">
+        <div class="alts-head">
+          <span>Or pick one of these</span>
+          <button id="another" class="text-btn" type="button">
+            ↻ Shuffle
+          </button>
+        </div>
+        <ul id="alt-list" class="alt-list"></ul>
       </div>
-      <h2 id="card-title"></h2>
-      <p id="card-blurb"></p>
-      <div class="card-actions">
-        <a id="card-link" class="card-link primary" target="_blank"
-          rel="noopener noreferrer">Read the article ↗</a
+
+      <p id="tally" class="tally" hidden></p>
+      <p class="topic-hint">
+        Prefer other topics?
+        <a href="../popup/popup.html?view=options" target="_blank"
+          rel="noopener noreferrer">Pick them in options ↗</a
         >
-        <button id="not-for-me" class="ghost" type="button">
-          Not for me
-        </button>
-        <button id="another" class="ghost" type="button">
-          Show me another
-        </button>
-      </div>
+      </p>
     </section>
   </main>
   <script type="module" src="blocked.js"></script>
