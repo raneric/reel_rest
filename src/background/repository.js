@@ -6,6 +6,13 @@
 
 import { TOPIC_FEEDS, DEFAULT_WARN_MINUTES } from './config.js';
 import { todayKey } from './limit-policy.js';
+import {
+  addDays,
+  fitToBytes,
+  mergeHistories,
+  pruneHistory,
+  recordDay,
+} from './usage-history.js';
 
 const KEYS = Object.freeze({
   SETTINGS: 'settings',
@@ -17,6 +24,10 @@ const KEYS = Object.freeze({
   SETTINGS_META: 'settingsMeta',
   /** chrome.storage.local key holding this device's id for usage sync */
   DEVICE_ID: 'deviceId',
+  /** chrome.storage.local key: this device's multi-day UsageHistory */
+  USAGE_HISTORY: 'usageHistory',
+  /** chrome.storage.local key: 'YYYY-MM-DD' the history was last pushed to sync */
+  HISTORY_SYNCED_FOR: 'historySyncedFor',
 });
 
 /** Prefix for per-device usage sync items: "<prefix><deviceId>". */
@@ -26,6 +37,16 @@ const USAGE_SYNC_PREFIX = 'usageSync:';
 const USAGE_SYNC_THROTTLE_MS = 10_000;
 /** Remote usage entries not refreshed for this long are ignored. */
 const USAGE_SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Prefix for per-device history sync items: "<prefix><deviceId>". */
+const HISTORY_SYNC_PREFIX = 'historySync:';
+/** Days of history kept on this device. */
+const HISTORY_LOCAL_DAYS = 90;
+/** Days of history mirrored to sync (the 30-day stats window). */
+const HISTORY_SYNC_DAYS = 30;
+/** Byte budget for one history sync item (sync caps items at 8192 B). */
+const HISTORY_SYNC_MAX_BYTES = 7_500;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 class UsageRepository {
   constructor() {
@@ -117,12 +138,25 @@ class UsageRepository {
    * @param {(prev: UsageRecord|null) => UsageRecord} updater
    */
   async updateUsage(domain, updater) {
-    const result = await chrome.storage.local.get(KEYS.USAGE);
+    const result = await chrome.storage.local.get([KEYS.USAGE, KEYS.USAGE_HISTORY]);
     const all = result[KEYS.USAGE] ?? {};
-    all[domain] = updater(all[domain] ?? null);
-    await chrome.storage.local.set({ [KEYS.USAGE]: all });
+    const record = updater(all[domain] ?? null);
+    all[domain] = record;
+    // The day's record is a running total, so history mirrors it per day.
+    let history = pruneHistory(
+      result[KEYS.USAGE_HISTORY] ?? {},
+      todayKey(),
+      HISTORY_LOCAL_DAYS,
+    );
+    if (record?.date) {
+      history = recordDay(history, record.date, domain, record.secondsUsed);
+    }
+    await chrome.storage.local.set({
+      [KEYS.USAGE]: all,
+      [KEYS.USAGE_HISTORY]: history,
+    });
     await this.pushUsageToSync();
-    return all[domain];
+    return record;
   }
 
   /** @returns {Promise<Record<string, UsageRecord>>} */
@@ -222,8 +256,94 @@ class UsageRepository {
       await this.clearWarnedFlag(domain);
       return;
     }
-    await chrome.storage.local.set({ [KEYS.USAGE]: {}, [KEYS.WARNED]: {} });
+    // Past days stay in history (stats); only today is cleared.
+    const result = await chrome.storage.local.get(KEYS.USAGE_HISTORY);
+    const history = { ...(result[KEYS.USAGE_HISTORY] ?? {}) };
+    delete history[todayKey()];
+    await chrome.storage.local.set({
+      [KEYS.USAGE]: {},
+      [KEYS.WARNED]: {},
+      [KEYS.USAGE_HISTORY]: history,
+    });
     await this.pushUsageToSync();
+  }
+
+  /**
+   * Publishes this device's finished days (the 29 days before today) to
+   * its sync item. Past days only change when the date rolls over, so
+   * this writes at most once per day; today travels via usageSync.
+   * Best effort: on failure the next call (usage tick) retries.
+   */
+  async pushHistoryToSync() {
+    const today = todayKey();
+    const result = await chrome.storage.local.get([
+      KEYS.USAGE_HISTORY,
+      KEYS.HISTORY_SYNCED_FOR,
+    ]);
+    if (result[KEYS.HISTORY_SYNCED_FOR] === today) return;
+    const yesterday = addDays(today, -1);
+    const days = fitToBytes(
+      pruneHistory(result[KEYS.USAGE_HISTORY] ?? {}, yesterday, HISTORY_SYNC_DAYS - 1),
+      HISTORY_SYNC_MAX_BYTES,
+    );
+    try {
+      await chrome.storage.sync.set({
+        [HISTORY_SYNC_PREFIX + (await this.getDeviceId())]: {
+          updatedAt: Date.now(),
+          days,
+        },
+      });
+      await chrome.storage.local.set({ [KEYS.HISTORY_SYNCED_FOR]: today });
+    } catch {
+      // Quota or transient failure — retried on the next tick.
+    }
+  }
+
+  /**
+   * Usage per day across all devices for the `days`-day window ending
+   * today: this device's local history, plus every other device's synced
+   * past days, with today taken from getAggregatedUsage() (live, all
+   * devices). Remote history items untouched for longer than the sync
+   * window hold nothing in range and are removed to free sync quota.
+   * @param {number} days
+   * @returns {Promise<{today: string, history: import('./usage-history.js').UsageHistory}>}
+   */
+  async getUsageHistory(days) {
+    const today = todayKey();
+    const [local, all, aggregatedToday, deviceId] = await Promise.all([
+      chrome.storage.local.get(KEYS.USAGE_HISTORY),
+      chrome.storage.sync.get(null).catch(() => ({})),
+      this.getAggregatedUsage(),
+      this.getDeviceId(),
+    ]);
+    const ownKey = HISTORY_SYNC_PREFIX + deviceId;
+    const sources = [local[KEYS.USAGE_HISTORY] ?? {}];
+    const stale = [];
+    for (const [key, entry] of Object.entries(all)) {
+      if (!key.startsWith(HISTORY_SYNC_PREFIX) || key === ownKey) continue;
+      if (Date.now() - (entry?.updatedAt ?? 0) > HISTORY_SYNC_DAYS * DAY_MS) {
+        stale.push(key);
+        continue;
+      }
+      sources.push(entry?.days ?? {});
+    }
+    if (stale.length > 0) {
+      void chrome.storage.sync.remove(stale).catch(() => {});
+    }
+    const merged = mergeHistories(sources.map((h) => {
+      const past = { ...h };
+      delete past[today]; // today comes from the live aggregate below
+      return past;
+    }));
+    /** @type {Record<string, number>} */
+    const todayRow = {};
+    for (const [domain, record] of Object.entries(aggregatedToday)) {
+      if (record?.date === today && record.secondsUsed > 0) {
+        todayRow[domain] = record.secondsUsed;
+      }
+    }
+    if (Object.keys(todayRow).length > 0) merged[today] = todayRow;
+    return { today, history: pruneHistory(merged, today, days) };
   }
 
   /**

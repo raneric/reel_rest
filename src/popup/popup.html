@@ -74,6 +74,29 @@
       No sites yet. Add one below to start tracking.
     </p>
 
+    <!-- Usage stats across all synced devices (7 / 30 days). -->
+    <section id="stats-section" aria-labelledby="stats-title">
+      <div class="stats-head">
+        <h2 id="stats-title" class="section-title">Stats</h2>
+        <div class="seg" role="group" aria-label="Stats period">
+          <button type="button" data-days="7" aria-pressed="true">7 days</button>
+          <button type="button" data-days="30" aria-pressed="false">30 days</button>
+        </div>
+      </div>
+      <p id="stats-summary" class="stats-summary"></p>
+      <div id="stats-chart" class="stats-chart" role="img"></div>
+      <div class="stats-axis">
+        <span id="stats-axis-start"></span><span>Today</span>
+      </div>
+      <table id="stats-table" class="stats-table">
+        <thead>
+          <tr><th scope="col">Site</th><th scope="col">Total</th><th scope="col">Avg / day</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="stats-empty" class="hint empty" hidden>No usage recorded in this period.</p>
+    </section>
+
     <footer class="options-link">
       <!-- Only visible in popup mode: destructive actions live in the options page. -->
       <a href="popup.html?view=options" id="open-options" target="_blank"

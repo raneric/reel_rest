@@ -137,6 +137,7 @@ chrome.runtime.onStartup.addListener(async () => {
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === 'usage-flush') {
     await tracker.tick();
+    await repository.pushHistoryToSync();
     await refreshCards();
   }
 });
@@ -168,6 +169,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         void refreshCards(); // topics may have changed
         sendResponse({ ok: true });
         break;
+      case 'GET_STATS': {
+        const days = Math.min(90, Math.max(1, Number(message.days) || 7));
+        sendResponse(await repository.getUsageHistory(days));
+        break;
+      }
       case 'RESET_USAGE':
         await repository.resetUsage(message.domain);
         await enforce();

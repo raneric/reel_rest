@@ -432,3 +432,126 @@ dialog .confirm-no:hover {
 dialog .confirm-yes {
   min-width: 96px;
 }
+
+/* --- Usage stats ---------------------------------------------------------- */
+
+#stats-section {
+  margin: 14px 0 12px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg button {
+  border: 0;
+  border-radius: 0;
+  padding: 3px 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.seg button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.stats-summary {
+  margin: 8px 0 6px;
+  color: var(--muted);
+}
+
+.stats-summary strong {
+  color: var(--fg);
+  font-size: 15px;
+}
+
+/* Single series → one accent hue, no legend; thin bars, 2px gaps,
+   4px rounded tops anchored to the baseline. */
+.stats-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 72px;
+  border-bottom: 1px solid var(--border);
+}
+
+.stats-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  cursor: default;
+}
+
+.stats-bar span {
+  width: 100%;
+  min-height: 0;
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+  opacity: 0.85;
+}
+
+.stats-bar:hover span,
+.stats-bar:focus-visible span {
+  opacity: 1;
+  outline: 2px solid var(--accent-soft);
+}
+
+.stats-bar.is-today span {
+  opacity: 1;
+}
+
+.stats-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stats-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 0;
+}
+
+.stats-table td {
+  padding: 3px 0;
+  border-top: 1px solid var(--border);
+}
+
+.stats-table th:not(:first-child),
+.stats-table td:not(:first-child) {
+  text-align: right;
+}
+
+#stats-empty {
+  margin: 8px 0 0;
+}
