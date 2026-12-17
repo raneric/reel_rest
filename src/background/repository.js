@@ -28,8 +28,6 @@ const KEYS = Object.freeze({
   USAGE_HISTORY: 'usageHistory',
   /** chrome.storage.local key: 'YYYY-MM-DD' the history was last pushed to sync */
   HISTORY_SYNCED_FOR: 'historySyncedFor',
-  /** chrome.storage.local key: domain → PauseRecord (last pause taken) */
-  PAUSES: 'pauses',
 });
 
 /** Prefix for per-device usage sync items: "<prefix><deviceId>". */
@@ -346,25 +344,6 @@ class UsageRepository {
     }
     if (Object.keys(todayRow).length > 0) merged[today] = todayRow;
     return { today, history: pruneHistory(merged, today, days) };
-  }
-
-  /**
-   * @returns {Promise<Record<string, import('./limit-policy.js').PauseRecord>>}
-   * domain → the last pause taken on that site
-   */
-  async getPauses() {
-    const result = await chrome.storage.local.get(KEYS.PAUSES);
-    return result[KEYS.PAUSES] ?? {};
-  }
-
-  /**
-   * @param {string} domain
-   * @param {import('./limit-policy.js').PauseRecord} pause
-   */
-  async setPause(domain, pause) {
-    const pauses = await this.getPauses();
-    pauses[domain] = pause;
-    await chrome.storage.local.set({ [KEYS.PAUSES]: pauses });
   }
 
   /**

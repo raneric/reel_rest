@@ -62,27 +62,6 @@ export class LimitPolicy {
   }
 
   /**
-   * True while a granted pause is still running.
-   * @param {PauseRecord|null|undefined} pause
-   * @param {number} [now] epoch ms
-   */
-  static isPaused(pause, now = Date.now()) {
-    return !!pause && pause.until > now;
-  }
-
-  /**
-   * A site can be paused only once it is over its limit, and at most
-   * once per day (a pause from a previous day does not count).
-   * @param {import('./repository.js').SiteLimit|undefined} site
-   * @param {import('./repository.js').UsageRecord|null|undefined} usage
-   * @param {PauseRecord|null|undefined} pause
-   */
-  static canPause(site, usage, pause) {
-    if (!site || !this.isOverLimit(site, usage ?? null)) return false;
-    return !pause || pause.date !== todayKey();
-  }
-
-  /**
    * Normalizes a usage record to today (resets stale days).
    * @param {import('./repository.js').UsageRecord|null} prev
    * @param {number} secondsToAdd
@@ -94,10 +73,3 @@ export class LimitPolicy {
     return { date: today, secondsUsed };
   }
 }
-
-/**
- * A granted "5 more minutes" pause for one site.
- * @typedef {Object} PauseRecord
- * @property {string} date  'YYYY-MM-DD' the pause was taken (one per day)
- * @property {number} until epoch ms when the block comes back
- */
