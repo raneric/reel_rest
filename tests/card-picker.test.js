@@ -5,7 +5,7 @@ import {
   countRecentReads,
   localDateKey,
 } from '../src/blocked/card-picker.js';
-import { readingMinutes, parseFeed } from '../src/background/card-feed.js';
+import { readingMinutes, parseFeed, extractImage } from '../src/background/card-feed.js';
 
 const deck = ['a', 'b', 'c', 'd'].map((id) => ({ id, topic: 'ai', title: id, url: `https://x/${id}` }));
 /** Deterministic rng that always picks the first candidate. */
@@ -69,5 +69,30 @@ describe('readingMinutes', () => {
     const [card] = parseFeed(xml, 'ai');
     assert.equal(card.minutes, 2);
     assert.equal(card.url, 'https://medium.com/p/1');
+  });
+});
+
+describe('extractImage', () => {
+  test('returns the first Medium CDN image, skipping the tracking pixel', () => {
+    const block = `<img src="https://medium.com/_/stat?event=post.clientViewed" width="1" height="1">
+      <figure><img alt="" src="https://cdn-images-1.medium.com/max/1024/1*abc.jpeg" /></figure>
+      <img src="https://miro.medium.com/v2/second.png">`;
+    assert.equal(extractImage(block), 'https://cdn-images-1.medium.com/max/1024/1*abc.jpeg');
+  });
+  test('ignores non-https and other hosts', () => {
+    assert.equal(extractImage('<img src="http://miro.medium.com/a.png">'), undefined);
+    assert.equal(extractImage('<img src="https://evil.example/a.png">'), undefined);
+    assert.equal(extractImage(''), undefined);
+  });
+  test('decodes entities in the src', () => {
+    assert.equal(
+      extractImage('<img src="https://miro.medium.com/a.png?w=1&amp;h=2">'),
+      'https://miro.medium.com/a.png?w=1&h=2',
+    );
+  });
+  test('parseFeed attaches the image', () => {
+    const xml = `<item><title>T</title><link>https://medium.com/p/2</link>
+      <description><![CDATA[<p class="medium-feed-image"><img src="https://cdn-images-1.medium.com/max/600/1*x.png"></p>]]></description></item>`;
+    assert.equal(parseFeed(xml, 'ai')[0].image, 'https://cdn-images-1.medium.com/max/600/1*x.png');
   });
 });
