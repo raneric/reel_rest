@@ -15,6 +15,48 @@
       <p class="lead">It stays blocked until tomorrow.</p>
     </header>
 
+    <!-- "5 more minutes": once per site per day, behind a wait and a
+         typed phrase. Hidden until the worker says it is available. -->
+    <section id="pause" class="pause" hidden>
+      <p id="pause-used" class="pause-note" hidden>
+        You've already used today's 5-minute pause for this site.
+      </p>
+      <button id="pause-open" class="ghost" type="button" hidden>
+        I really need 5 more minutes
+      </button>
+      <div id="pause-panel" class="pause-panel" hidden>
+        <p class="pause-usage">
+          You've already spent <strong id="pause-spent"></strong> on
+          <span class="domain" id="pause-domain"></span> today.
+        </p>
+        <div id="pause-wait">
+          <p class="pause-note">Take a breath. Is it worth it?</p>
+          <div class="pause-meter" role="progressbar" aria-label="Waiting"
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="pause-meter-fill"></div>
+          </div>
+          <p class="pause-note"><span id="pause-countdown"></span>s</p>
+        </div>
+        <form id="pause-form" hidden>
+          <label for="pause-phrase" class="pause-note">
+            To continue, type: <strong id="pause-expected"></strong>
+          </label>
+          <input id="pause-phrase" type="text" autocomplete="off"
+            spellcheck="false" />
+          <div class="pause-actions">
+            <button id="pause-confirm" class="danger" type="submit" disabled>
+              Unblock for 5 minutes
+            </button>
+            <button id="pause-cancel" class="ghost" type="button">
+              Never mind
+            </button>
+          </div>
+          <p id="pause-error" class="pause-error" hidden></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Learning card: hidden until a card is successfully loaded,
     <!-- Reading suggestions: hidden until cards are successfully loaded,
          so the static message always stands on its own. -->
     <section id="reads" class="reads" hidden>

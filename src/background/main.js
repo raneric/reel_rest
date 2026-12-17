@@ -12,7 +12,12 @@ import { DomainMatcher } from './domain-matcher.js';
 import { maybeRefresh } from './card-feed.js';
 import { SettingsSync } from './settings-sync.js';
 import { BadgePresenter } from './badge-presenter.js';
-import { FLUSH_INTERVAL_MINUTES } from './config.js';
+import { todayKey } from './limit-policy.js';
+import {
+  FLUSH_INTERVAL_MINUTES,
+  PAUSE_ALARM_PREFIX,
+  PAUSE_MINUTES,
+} from './config.js';
 
 const blocker = new SiteBlocker();
 const warnNotifier = new WarnNotifier(repository);
@@ -34,11 +39,25 @@ async function refreshCards() {
  * @param {{overLimit: string[], warnings: {domain: string, secondsRemaining: number}[]}} evaluation
  */
 async function syncBlocking(evaluation) {
-  await blocker.sync(evaluation.overLimit);
-  await redirectOpenTabs(evaluation.overLimit);
+  const overLimit = await withoutPaused(evaluation.overLimit);
+  await blocker.sync(overLimit);
+  await redirectOpenTabs(overLimit);
   void warnNotifier.sync(evaluation.warnings).catch(() => {
     // Warnings are cosmetic; the flag rollback inside handles retries.
   });
+}
+
+/**
+ * Drops domains with a running "5 more minutes" pause: their block is
+ * lifted until the pause ends (its usage still accrues meanwhile).
+ * @param {string[]} domains
+ * @returns {Promise<string[]>}
+ */
+async function withoutPaused(domains) {
+  if (domains.length === 0) return domains;
+  const pauses = await repository.getPauses();
+  const now = Date.now();
+  return domains.filter((d) => !LimitPolicy.isPaused(pauses[d], now));
 }
 
 /**
@@ -100,12 +119,51 @@ async function enforce() {
     repository.getSettings(),
     repository.getAggregatedUsage(),
   ]);
-  const overLimit = Object.entries(settings.sites)
-    .filter(([domain, site]) => LimitPolicy.isOverLimit(site, usage[domain]))
-    .map(([domain]) => domain);
+  const overLimit = await withoutPaused(
+    Object.entries(settings.sites)
+      .filter(([domain, site]) => LimitPolicy.isOverLimit(site, usage[domain]))
+      .map(([domain]) => domain),
+  );
   await blocker.sync(overLimit);
+  return overLimit;
   // Limits or usage may have changed: refresh the focused site's badge.
   void badge.update(await tracker.detectActiveDomain());
+}
+
+/**
+ * Block-page state for one site: today's usage (all devices) and
+ * whether today's pause is still available.
+ * @param {string} domain
+ */
+async function pauseStatus(domain) {
+  const [settings, usage, pauses] = await Promise.all([
+    repository.getSettings(),
+    repository.getAggregatedUsage(),
+    repository.getPauses(),
+  ]);
+  const record = usage[domain] ?? null;
+  return {
+    secondsUsedToday: record?.date === todayKey() ? record.secondsUsed : 0,
+    canPause: LimitPolicy.canPause(settings.sites[domain], record, pauses[domain]),
+    pausedToday: pauses[domain]?.date === todayKey(),
+  };
+}
+
+/**
+ * Grants today's single pause for a site: lifts its block for
+ * PAUSE_MINUTES, then a one-shot alarm re-blocks it (the 30s usage tick
+ * re-blocks too, should the alarm be lost). The friction (wait + typed
+ * phrase) lives on the block page; the worker enforces the rules.
+ * @param {string} domain
+ */
+async function startPause(domain) {
+  const status = await pauseStatus(domain);
+  if (!status.canPause) return { ok: false, error: 'Pause not available' };
+  const until = Date.now() + PAUSE_MINUTES * 60 * 1000;
+  await repository.setPause(domain, { date: todayKey(), until });
+  await chrome.alarms.create(PAUSE_ALARM_PREFIX + domain, { when: until });
+  await enforce();
+  return { ok: true, until };
 }
 
 /** Creates the flush alarm if it does not exist yet. */
@@ -139,6 +197,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     await tracker.tick();
     await repository.pushHistoryToSync();
     await refreshCards();
+  } else if (alarm.name.startsWith(PAUSE_ALARM_PREFIX)) {
+    // Pause over: re-block, and send tabs still on the site to the block page.
+    await syncBlocking({ overLimit: await enforce(), warnings: [] });
   }
 });
 
@@ -174,6 +235,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse(await repository.getUsageHistory(days));
         break;
       }
+      case 'GET_PAUSE_STATUS':
+        sendResponse(await pauseStatus(String(message.domain ?? '')));
+        break;
+      case 'START_PAUSE':
+        sendResponse(await startPause(String(message.domain ?? '')));
+        break;
       case 'RESET_USAGE':
         await repository.resetUsage(message.domain);
         await enforce();
