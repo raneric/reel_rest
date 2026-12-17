@@ -11,6 +11,9 @@
 import { CARD_FEED_KEY, CARD_REFRESH_TTL_MS, TOPIC_FEEDS } from './config.js';
 
 const MEDIUM_FEED_BASE = 'https://medium.com/feed/tag/';
+/** Bump when parseFeed gains fields, so older caches refresh right away
+ * instead of waiting out the TTL (2: cover images). */
+const CACHE_VERSION = 2;
 
 /**
  * Stable feed-item id: FNV-1a 32-bit hex of the URL (sync, no DOM,
@@ -177,7 +180,7 @@ export function parseFeed(xml, topic) {
   return cards;
 }
 
-/** @returns {Promise<{byTopic: Object, fetchedAt: number}|null>} */
+/** @returns {Promise<{byTopic: Object, fetchedAt: number, version?: number}|null>} */
 async function readCache() {
   try {
     const result = await chrome.storage.local.get(CARD_FEED_KEY);
@@ -197,7 +200,12 @@ async function readCache() {
 export async function maybeRefresh(settings, now = Date.now()) {
   const topics = (settings.cardTopics ?? []).filter((t) => TOPIC_FEEDS[t]);
   const cache = await readCache();
-  if (cache && topics.length > 0 && now - cache.fetchedAt < CARD_REFRESH_TTL_MS) {
+  if (
+    cache &&
+    cache.version === CACHE_VERSION &&
+    topics.length > 0 &&
+    now - cache.fetchedAt < CARD_REFRESH_TTL_MS
+  ) {
     return;
   }
   const byTopic = {};
@@ -217,7 +225,7 @@ export async function maybeRefresh(settings, now = Date.now()) {
   if (Object.keys(byTopic).length === 0) return;
   try {
     await chrome.storage.local.set({
-      [CARD_FEED_KEY]: { byTopic, fetchedAt: now },
+      [CARD_FEED_KEY]: { byTopic, fetchedAt: now, version: CACHE_VERSION },
     });
   } catch {
     // Cache write is best-effort; nothing breaks without it.
