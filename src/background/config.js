@@ -18,6 +18,13 @@ export const DEFAULT_WARN_MINUTES = 5;
 /** Icon shown on limit-warning notifications (extension-relative path). */
 export const NOTIFICATION_ICON = "src/assets/icon128.png";
 
+// --- Toolbar badge ----------------------------------------------------------
+
+/** Badge background while time remains (matches the popup accent). */
+export const BADGE_COLOR = "#1877f2";
+/** Badge background inside the warn window and at the limit. */
+export const BADGE_WARN_COLOR = "#d93025";
+
 // --- Learning cards ---------------------------------------------------------
 
 /** chrome.storage.local key holding the fetched-feed card cache. */

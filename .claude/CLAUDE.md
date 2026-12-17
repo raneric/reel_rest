@@ -21,6 +21,7 @@ src/background/domain-matcher.js# URL → base domain extraction/matching (e.g. 
 src/background/limit-policy.js  # pure decision logic (over-limit, remaining, accumulate) — unit-testable
 src/background/usage-tracker.js # accrues active-tab time via events + 30s alarm flush
 src/background/site-blocker.js  # declarativeNetRequest dynamic rules, deterministic rule IDs
+src/background/badge-presenter.js# toolbar badge: minutes left on the focused site (pure badgeFor + chrome.action)
 src/background/warn-notifier.js # one-per-day "N minutes left" chrome.notifications warning
 src/background/card-feed.js     # learning-card RSS refresh (Medium tag feeds) + cache
 src/background/settings-sync.js # settings sync across devices (chrome.storage.sync)
@@ -50,6 +51,6 @@ src/blocked/*                   # the block page users land on
 - [ ] "Pause for 5 minutes" grace period with confirmation friction.
 - [ ] Weekly/monthly usage stats view (usage history currently only keeps today).
 - [x] Proper public-suffix handling in `DomainMatcher` — `src/background/public-suffixes.js` bundles the PSL ICANN section (regenerate via `node tools/generate-public-suffixes.mjs`).
-- [ ] Extension icons (16/48/128 PNG) + action badge showing remaining minutes.
+- [x] Extension icons (16/48/128 PNG in `src/assets`) + action badge showing remaining minutes (`badge-presenter.js`; global badge refreshed on focus/idle changes, each usage tick and every `enforce()`; red inside the warn window; reads aggregated usage).
 - [x] Sync settings across devices — `settings-sync.js` mirrors `settings` to `chrome.storage.sync` (`settingsSync` key: `{settings, updatedAt}`), newest-wins. Fresh installs (never saved locally) never push defaults. **Usage syncs too:** each device publishes its own today-usage to `usageSync:<deviceId>` (`repository.pushUsageToSync`, throttled); `getAggregatedUsage()` sums all devices' same-day records — read it (not `getAllUsage`) anywhere limits are evaluated. `warned` flags stay local (each device warns once).
 - [x] Idle detection (`chrome.idle`) so AFK time doesn't count (60s threshold, `IDLE_DETECTION_INTERVAL_SECONDS` in `config.js`).

@@ -35,10 +35,14 @@ export class UsageTracker {
   /**
    * @param {import('./repository.js').UsageRepository} repository
    * @param {(result: UsageEvaluation) => Promise<void>} onUsageChanged
+   * @param {(activeDomain: string|null) => Promise<void>} [onActiveDomainChanged]
+   *        called after every focus/idle re-detection and usage tick
+   *        (e.g. to refresh the toolbar badge)
    */
-  constructor(repository, onUsageChanged) {
+  constructor(repository, onUsageChanged, onActiveDomainChanged = async () => {}) {
     this.repository = repository;
     this.onUsageChanged = onUsageChanged;
+    this.onActiveDomainChanged = onActiveDomainChanged;
     /** @type {string|null} base domain of the tracked (active) tab */
     this.activeDomain = null;
     /** @type {number} epoch ms of the last flush */
@@ -69,6 +73,7 @@ export class UsageTracker {
   async handleFocusEvent() {
     await this.flush();
     this.activeDomain = await this.detectActiveDomain();
+    await this.onActiveDomainChanged(this.activeDomain);
   }
 
   /**
@@ -83,6 +88,7 @@ export class UsageTracker {
       this.isIdle = false;
       this.lastTick = Date.now(); // discard AFK time — never credit it
       this.activeDomain = await this.detectActiveDomain();
+      await this.onActiveDomainChanged(this.activeDomain);
       return;
     }
     await this.flush(); // credit up to the idle boundary
@@ -93,6 +99,7 @@ export class UsageTracker {
   async tick() {
     await this.flush();
     await this.onUsageChanged(await this.evaluate());
+    await this.onActiveDomainChanged(this.activeDomain);
   }
 
   /**
