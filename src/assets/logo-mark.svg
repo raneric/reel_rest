@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 4 110 110" role="img" aria-label="ReelRest">
+  <defs>
+    <linearGradient id="rr-grad" x1="14" y1="20" x2="106" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#12b5c1"/>
+      <stop offset="1" stop-color="#3dbe6b"/>
+    </linearGradient>
+  </defs>
+  <!-- Open ring (a timer that has stopped), gap at the top. -->
+  <path d="M38.5 19.8 A44 44 0 1 0 81.5 19.8" fill="none" stroke="url(#rr-grad)" stroke-width="12" stroke-linecap="round"/>
+  <!-- Open book. -->
+  <path d="M31 40 L58.5 46.5 L58.5 73 L31 63 Z M61.5 46.5 L89 40 L89 63 L61.5 73 Z" fill="url(#rr-grad)"/>
+</svg>

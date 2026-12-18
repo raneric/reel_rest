@@ -213,6 +213,9 @@ class SiteRow {
     const limitLabelEl = this.root.querySelector(".limit-label");
 
     nameEl.textContent = site.domain;
+    this.root.querySelector(".site-avatar").textContent = site.domain
+      .charAt(0)
+      .toUpperCase();
     nameEl.classList.toggle("over-limit", this.overLimit);
     limitEl.value = String(site.limitMinutes);
     limitLabelEl.textContent = site.limitMinutes

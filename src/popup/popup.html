@@ -3,118 +3,146 @@
   <head>
     <meta charset="UTF-8" />
     <title>ReelRest</title>
+    <link rel="icon" href="../assets/icon48.png" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <header>
-      <h1>
-        <span class="logo">
-          <img src="../assets/icon48.png" />
-        </span>
-        ReelRest
-      </h1>
+    <header class="brand-bar">
+      <div class="brand">
+        <img class="brand-mark" src="../assets/logo-mark.svg" alt="" />
+        <h1 class="wordmark">Reel<span>Rest</span></h1>
+        <span id="options-badge" class="brand-tag">Settings</span>
+      </div>
       <button
         id="reset-all"
         class="ghost danger-ghost"
         title="Clear all recorded usage"
       >
-        Reset usage
+        Reset today's usage
       </button>
     </header>
 
-    <!-- Usage stats across all synced devices (7 / 30 days). -->
-    <section id="stats-section" aria-labelledby="stats-title">
-      <div class="stats-head">
-        <h2 id="stats-title" class="section-title">Stats</h2>
-        <div class="seg" role="group" aria-label="Stats period">
-          <button type="button" data-days="7" aria-pressed="true">7 days</button>
-          <button type="button" data-days="30" aria-pressed="false">30 days</button>
-        </div>
+    <!-- Options mode only: page intro under the brand bar. -->
+    <div class="page-intro">
+      <h2>Settings</h2>
+      <p>Daily limits, warnings, and what you read when a site is blocked.</p>
+    </div>
+
+    <!-- Popup mode stacks the cards (stats first); options mode lays them
+         out in two columns: sites + topics, then stats + warnings. -->
+    <main class="layout">
+      <div class="col-main">
+        <section id="sites-section" class="card" aria-labelledby="sites-title">
+          <div class="card-head">
+            <h2 id="sites-title" class="section-title">Sites &amp; daily limits</h2>
+          </div>
+          <form id="add-form">
+            <input
+              id="new-domain"
+              type="text"
+              placeholder="example.com"
+              required
+              pattern="^([a-z0-9-]+\.)+[a-z]{2,}$"
+              autocomplete="off"
+              aria-label="Site to limit"
+            />
+            <label class="limit-field">
+              <input
+                id="new-limit"
+                type="number"
+                min="0"
+                max="1440"
+                value="30"
+                required
+                title="Limit in minutes"
+                aria-label="Daily limit in minutes"
+              />
+              <span class="unit">min</span>
+            </label>
+            <button type="submit" class="primary">Add</button>
+          </form>
+
+          <p class="hint">Daily time limit per site, in minutes. 0 = no limit.</p>
+
+          <ul id="site-list" aria-label="Configured sites"></ul>
+
+          <p id="empty-state" class="hint empty" hidden>
+            No sites yet. Add one above to start tracking.
+          </p>
+        </section>
+
+        <!-- Options mode only: personalization of the block-page learning cards. -->
+        <section id="topics-section" class="card" hidden>
+          <div class="card-head">
+            <h2 class="section-title">Learning card topics</h2>
+          </div>
+          <p class="hint">Choose what to read when a site is blocked.</p>
+          <div id="topics-list" class="topics"></div>
+          <form id="custom-topic-form" class="custom-topic">
+            <input id="custom-topic-input" type="text" maxlength="80"
+              placeholder="Add any Medium topic, e.g. stoicism"
+              aria-label="Add a Medium topic" autocomplete="off" />
+            <button type="submit" id="custom-topic-add" class="secondary">Add</button>
+          </form>
+          <p id="custom-topic-status" class="hint custom-topic-status" hidden></p>
+        </section>
       </div>
-      <p id="stats-summary" class="stats-summary"></p>
-      <div id="stats-chart" class="stats-chart" role="img"></div>
-      <div class="stats-axis">
-        <span id="stats-axis-start"></span><span>Today</span>
+
+      <div class="col-side">
+        <!-- Usage stats across all synced devices (7 / 30 days). -->
+        <section id="stats-section" class="card" aria-labelledby="stats-title">
+          <div class="card-head stats-head">
+            <h2 id="stats-title" class="section-title">Stats</h2>
+            <div class="seg" role="group" aria-label="Stats period">
+              <button type="button" data-days="7" aria-pressed="true">7 days</button>
+              <button type="button" data-days="30" aria-pressed="false">30 days</button>
+            </div>
+          </div>
+          <p id="stats-summary" class="stats-summary"></p>
+          <div id="stats-chart" class="stats-chart" role="img"></div>
+          <div class="stats-axis">
+            <span id="stats-axis-start"></span><span>Today</span>
+          </div>
+          <table id="stats-table" class="stats-table">
+            <thead>
+              <tr><th scope="col">Site</th><th scope="col">Total</th><th scope="col">Avg / day</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="stats-empty" class="hint empty" hidden>No usage recorded in this period.</p>
+        </section>
+
+        <!-- Options mode only: limit-warning notifications. -->
+        <section id="warn-section" class="card" hidden>
+          <div class="card-head">
+            <h2 class="section-title">Warnings</h2>
+          </div>
+          <p class="hint">Notify me before a site's time runs out.</p>
+          <div class="warn-setting">
+            <input
+              id="warn-minutes"
+              type="number"
+              min="0"
+              max="120"
+              aria-label="Minutes before the limit"
+            />
+            <span class="unit">min before (0 = off)</span>
+          </div>
+        </section>
       </div>
-      <table id="stats-table" class="stats-table">
-        <thead>
-          <tr><th scope="col">Site</th><th scope="col">Total</th><th scope="col">Avg / day</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-      <p id="stats-empty" class="hint empty" hidden>No usage recorded in this period.</p>
-    </section>
-
-    <!-- Options mode only: personalization of the block-page learning cards. -->
-    <section id="topics-section" hidden>
-      <h2 class="section-title">Learning card topics</h2>
-      <p class="hint">Choose what to read when a site is blocked.</p>
-      <div id="topics-list" class="topics"></div>
-      <form id="custom-topic-form" class="custom-topic">
-        <input id="custom-topic-input" type="text" maxlength="80"
-          placeholder="Add any Medium topic, e.g. stoicism"
-          aria-label="Add a Medium topic" autocomplete="off" />
-        <button type="submit" id="custom-topic-add">Add</button>
-      </form>
-      <p id="custom-topic-status" class="hint custom-topic-status" hidden></p>
-    </section>
-
-    <!-- Options mode only: limit-warning notifications. -->
-    <section id="warn-section" hidden>
-      <h2 class="section-title">Warnings</h2>
-      <p class="hint">Notify me before a site's time runs out.</p>
-      <div class="warn-setting">
-        <input
-          id="warn-minutes"
-          type="number"
-          min="0"
-          max="120"
-          aria-label="Minutes before the limit"
-        />
-        <span class="unit">min before (0 = off)</span>
-      </div>
-    </section>
-
-    <form id="add-form">
-      <input
-        id="new-domain"
-        type="text"
-        placeholder="example.com"
-        required
-        pattern="^([a-z0-9-]+\.)+[a-z]{2,}$"
-        autocomplete="off"
-      />
-      <input
-        id="new-limit"
-        type="number"
-        min="0"
-        max="1440"
-        value="30"
-        required
-        title="Limit in minutes"
-      />
-      <button type="submit" class="primary">Add</button>
-    </form>
-
-    <p class="hint">Daily time limit per site, in minutes. 0 = no limit.</p>
-
-    <ul id="site-list" aria-label="Configured sites"></ul>
-
-    <p id="empty-state" class="hint empty" hidden>
-      No sites yet. Add one below to start tracking.
-    </p>
+    </main>
 
     <footer class="options-link">
       <!-- Only visible in popup mode: destructive actions live in the options page. -->
       <a href="popup.html?view=options" id="open-options" target="_blank"
         >Manage / reset sites ↗</a
       >
-      <span id="options-badge">Options page</span>
     </footer>
 
     <template id="site-row">
       <li class="site-row">
         <div class="row-top">
+          <span class="site-avatar" aria-hidden="true"></span>
           <label class="site-name"></label>
           <span class="usage"></span>
         </div>
