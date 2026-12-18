@@ -8,7 +8,8 @@ No build step — plain ES modules, loaded directly from this folder.
 
 - Load: `chrome://extensions` → Developer mode → **Load unpacked** → select this folder
 - After editing background code, click the extension's "Reload" arrow on `chrome://extensions` (or the popup's reload button) and refresh any open tabs
-- Validate changes: `node --test` (runs `tests/*.test.js`); `node --check` every JS file; `python3 -c "import json; json.load(open('manifest.json'))"` for the manifest
+- Validate changes: `node --test` (runs `tests/*.test.js`); `node --check` every JS file; `python3 -c "import json; json.load(open('manifest.json'))"` for the manifest. CI (`.github/workflows/ci.yml`) runs the same on every push to `main` and every PR.
+- Release: bump `version` in `manifest.json`, then run the manual **Publish to Chrome Web Store** workflow (`.github/workflows/publish.yml`; modes `publish` / `staged` / `upload-only`). It builds the zip with `tools/package.sh`, uploads via CWS API v2 (`tools/publish-cws.mjs`, secrets `CWS_*`), and tags `v<version>` + GitHub release. One version = one tag; the job refuses a version already tagged.
 
 ## Architecture
 
@@ -34,7 +35,7 @@ src/blocked/*                   # the block page users land on
 
 ## Critical invariants — do not break
 
-- **Keep `"key"` in `manifest.json`.** It pins the extension ID (`dpjgapgjkfpdbmkdoddldgkgicahajgn`). Without it, an unpacked install's ID comes from its folder path, so each computer gets a different ID and `chrome.storage.sync` (settings, usage, history) never reaches the other devices. If the extension is ever published on the Chrome Web Store, replace it with the store's public key.
+- **Keep `"key"` in `manifest.json`.** It pins the extension ID (`dpjgapgjkfpdbmkdoddldgkgicahajgn`). Without it, an unpacked install's ID comes from its folder path, so each computer gets a different ID and `chrome.storage.sync` (settings, usage, history) never reaches the other devices. `tools/package.sh` strips `key` from the store zip (the Web Store rejects it); keep it in the repo. To make unpacked installs share the store build's ID, replace it with the store item's public key (Developer Dashboard → Package → View public key).
 
 - **No timers in the service worker.** MV3 kills workers aggressively. All correctness comes from event timestamps (`lastTick`) + the `usage-flush` alarm + persisted storage. A `setInterval`-based approach will silently lose or double-count time.
 - **Time accrues only on the focused active tab, and only while the user is active.** `UsageTracker.detectActiveDomain()` defines what counts; `chrome.idle` (`onStateChanged` → `isIdle`) pauses accrual when the user is AFK/locked; flushing clamps elapsed time (`MAX_CREDIT_SECONDS`) so sleep/hibernate never dumps hours into one tick.
