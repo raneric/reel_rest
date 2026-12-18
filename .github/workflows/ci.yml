@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: node --test
+
+      - name: Syntax check every JS file
+        run: git ls-files '*.js' '*.mjs' | xargs -n1 node --check
+
+      - name: Validate manifest.json
+        run: python3 -c "import json; json.load(open('manifest.json'))"
+
+      - name: Build store zip
+        id: zip
+        run: echo "path=$(./tools/package.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reelrest-zip
+          path: ${{ steps.zip.outputs.path }}
+          retention-days: 14

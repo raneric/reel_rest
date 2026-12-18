@@ -8,7 +8,8 @@ No build step — plain ES modules, loaded directly from this folder.
 
 - Load: `chrome://extensions` → Developer mode → **Load unpacked** → select this folder
 - After editing background code, click the extension's "Reload" arrow on `chrome://extensions` (or the popup's reload button) and refresh any open tabs
-- Validate changes: `node --test` (runs `tests/*.test.js`); `node --check` every JS file; `python3 -c "import json; json.load(open('manifest.json'))"` for the manifest
+- Validate changes: `node --test` (runs `tests/*.test.js`); `node --check` every JS file; `python3 -c "import json; json.load(open('manifest.json'))"` for the manifest. CI (`.github/workflows/ci.yml`) runs the same on every push to `main` and every PR.
+- Release: bump `version` in `manifest.json`, then run the manual **Publish to Chrome Web Store** workflow (`.github/workflows/publish.yml`; modes `publish` / `staged` / `upload-only`). It builds the zip with `tools/package.sh`, uploads via CWS API v2 (`tools/publish-cws.mjs`, secrets `CWS_*`), and tags `v<version>` + GitHub release. One version = one tag; the job refuses a version already tagged.
 
 ## Architecture
 
@@ -34,6 +35,8 @@ src/blocked/*                   # the block page users land on
 
 ## Critical invariants — do not break
 
+- **Keep `"key"` in `manifest.json`.** It pins the extension ID (`dpjgapgjkfpdbmkdoddldgkgicahajgn`). Without it, an unpacked install's ID comes from its folder path, so each computer gets a different ID and `chrome.storage.sync` (settings, usage, history) never reaches the other devices. `tools/package.sh` strips `key` from the store zip (the Web Store rejects it); keep it in the repo. To make unpacked installs share the store build's ID, replace it with the store item's public key (Developer Dashboard → Package → View public key).
+
 - **No timers in the service worker.** MV3 kills workers aggressively. All correctness comes from event timestamps (`lastTick`) + the `usage-flush` alarm + persisted storage. A `setInterval`-based approach will silently lose or double-count time.
 - **Time accrues only on the focused active tab, and only while the user is active.** `UsageTracker.detectActiveDomain()` defines what counts; `chrome.idle` (`onStateChanged` → `isIdle`) pauses accrual when the user is AFK/locked; flushing clamps elapsed time (`MAX_CREDIT_SECONDS`) so sleep/hibernate never dumps hours into one tick.
 - **DNR rule IDs must stay deterministic** (`SiteBlocker.ruleIdFor` hashes the domain). Never generate random IDs — sync add/remove relies on stability across worker restarts.
@@ -55,5 +58,5 @@ src/blocked/*                   # the block page users land on
 - [x] Weekly/monthly usage stats view — popup "Stats" card (7 / 30 days, daily bars + per-site totals), across all synced devices: `GET_STATS` → `repository.getUsageHistory(days)` merges local history, other devices' `historySync:*` past days, and today from `getAggregatedUsage()`. Remote history items idle >30 days are removed. "Reset usage" clears today only; past days stay in stats.
 - [x] Proper public-suffix handling in `DomainMatcher` — `src/background/public-suffixes.js` bundles the PSL ICANN section (regenerate via `node tools/generate-public-suffixes.mjs`).
 - [x] Extension icons (16/48/128 PNG in `src/assets`) + action badge showing remaining minutes (`badge-presenter.js`; global badge refreshed on focus/idle changes, each usage tick and every `enforce()`; red inside the warn window; reads aggregated usage).
-- [x] Sync settings across devices — `settings-sync.js` mirrors `settings` to `chrome.storage.sync` (`settingsSync` key: `{settings, updatedAt}`), newest-wins. Fresh installs (never saved locally) never push defaults. **Usage syncs too:** each device publishes its own today-usage to `usageSync:<deviceId>` (`repository.pushUsageToSync`, throttled); `getAggregatedUsage()` sums all devices' same-day records — read it (not `getAllUsage`) anywhere limits are evaluated. `warned` flags stay local (each device warns once).
+- [x] Sync settings across devices — `settings-sync.js` mirrors `settings` to `chrome.storage.sync` (`settingsSync` key: `{settings, updatedAt}`), newest-wins. Fresh installs (never saved locally) never push defaults. **Usage syncs too:** each device publishes its own today-usage to `usageSync:<deviceId>` (`repository.pushUsageToSync`, throttled); `getAggregatedUsage()` sums all devices' same-day records — read it (not `getAllUsage`) anywhere limits are evaluated. A `storage.onChanged` listener re-runs `enforce()` (which also redirects open tabs) as soon as another device's `usageSync:*` item arrives. `warned` flags stay local (each device warns once).
 - [x] Idle detection (`chrome.idle`) so AFK time doesn't count (60s threshold, `IDLE_DETECTION_INTERVAL_SECONDS` in `config.js`).

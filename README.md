@@ -154,9 +154,46 @@ page) exposes reset/remove actions behind confirmation dialogs.
   extension's **Reload** arrow on `chrome://extensions` and refresh open tabs.
 - Validate changes: `node --check` every touched JS file;
   `python3 -c "import json; json.load(open('manifest.json'))"` for the
-  manifest. Run the unit tests with `node --test tests/`.
+  manifest. Run the unit tests with `node --test`. CI runs all of these.
 - The popup talks to the service worker **only** via
   `chrome.runtime.sendMessage` — no direct storage access from UI code.
+
+## Releasing to the Chrome Web Store
+
+Every push to `main` and every pull request runs **CI**
+(`.github/workflows/ci.yml`): unit tests, a syntax check of every JS file,
+manifest validation, and a build of the store zip (downloadable from the run
+as `reelrest-zip`).
+
+Publishing is a manual button, run when you're happy with what's on `main`:
+
+1. Bump `"version"` in `manifest.json` (the store only accepts a version
+   higher than the live one) and merge it.
+2. GitHub → **Actions** → **Publish to Chrome Web Store** → **Run workflow**,
+   and pick a mode:
+   - `publish`: submit for review; it goes live automatically once approved.
+   - `staged`: submit for review; once approved it waits for you to click
+     **Publish** in the Developer Dashboard.
+   - `upload-only`: just upload a draft and submit it yourself.
+3. The workflow re-runs the tests, builds `dist/reelrest-<version>.zip`
+   (`tools/package.sh`: `manifest.json` + `src/` only, with the manifest's
+   `"key"` removed since the store rejects it), uploads it with the Chrome
+   Web Store API v2 (`tools/publish-cws.mjs`), then tags `v<version>` and
+   attaches the zip to a GitHub release. It refuses to run twice for the
+   same version.
+
+### One-time setup: repository secrets
+
+Add these under **Settings → Secrets and variables → Actions**:
+
+| Secret | Where it comes from |
+| --- | --- |
+| `CWS_EXTENSION_ID` | The item ID in the Developer Dashboard (also in the store URL). |
+| `CWS_PUBLISHER_ID` | Developer Dashboard → **Account** → Publisher ID. |
+| `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET` | A Google Cloud project with the **Chrome Web Store API** enabled, an OAuth consent screen (External, your account as a test user, then **Publish app** so the token doesn't expire after 7 days) and an OAuth client of type *Web application* with redirect URI `https://developers.google.com/oauthplayground`. |
+| `CWS_REFRESH_TOKEN` | In the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground): gear icon → *Use your own OAuth credentials*, authorize scope `https://www.googleapis.com/auth/chromewebstore` with the Google account that owns the item, then *Exchange authorization code for tokens*. |
+
+Full guide: [Use the Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api).
 
 ## Critical invariants — do not break
 
