@@ -1,0 +1,75 @@
+name: Publish to Chrome Web Store
+
+# Manual only: Actions tab → "Publish to Chrome Web Store" → Run workflow.
+# Bump "version" in manifest.json first: the store only accepts a version
+# higher than the live one, and each version is tagged v<version> here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do after the upload
+        type: choice
+        default: publish
+        options:
+          - publish      # submit for review, goes live automatically once approved
+          - staged       # submit for review, you click "Publish" in the dashboard once approved
+          - upload-only  # just upload a draft, submit it yourself from the dashboard
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write # tag + GitHub release
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: node --test
+
+      - name: Syntax check every JS file
+        run: git ls-files '*.js' '*.mjs' | xargs -n1 node --check
+
+      - name: Check the version is new
+        id: version
+        run: |
+          version="$(jq -r .version manifest.json)"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version was already published. Bump \"version\" in manifest.json first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build store zip
+        id: zip
+        run: echo "path=$(./tools/package.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to the Chrome Web Store
+        env:
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: node tools/publish-cws.mjs "${{ steps.zip.outputs.path }}" "${{ inputs.mode }}"
+
+      - name: Tag and create a GitHub release
+        if: inputs.mode != 'upload-only'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "${{ steps.zip.outputs.path }}" \
+            --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes \
+            --notes "Submitted to the Chrome Web Store (${{ inputs.mode }}). Live once Google's review passes."
