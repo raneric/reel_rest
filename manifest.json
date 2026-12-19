@@ -2,8 +2,7 @@
   "manifest_version": 3,
   "name": "ReelRest — Social Media Time Limiter",
   "description": "Set a daily time limit per social media site. When the limit is reached, the site is blocked for the rest of the day.",
-  "version": "1.0.0",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2W+nlq3XdiOsrlaPIsiTW6t7D5pFYUIkLT6YUWWSs8l50ww7QNS6IdNXmR15MEpDOgUqv7NCXG3J4bv0IEKpAc0nLX9+IJFcTueorELYpBGerrgeTw5c8ozZQHZynL349+Dfd4XpryoliM63poyMIb1Em0F/iZ7tMlodp1JIkVUoF2exQhltbDpESPx5fQ2QknCcai+JMxdmfSN4ywKLZ2OMkbhC2bzzSuG8Zc+o9re0PTw3REUzBhN6M6h0WwBKWHpdBUHKW8W3TDgbCTCuB5uSQVKMW5aMbnJ+lhWlcnILAqlOcb3VDfidKgfHkbCne0zeg/jjmQVrjEOT3kGQOQIDAQAB",
+  "version": "1.1.1",
   "minimum_chrome_version": "121",
   "permissions": [
     "tabs",
