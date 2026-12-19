@@ -1,3 +1,27 @@
+/* Inter, bundled (variable weight, OFL — see src/assets/fonts/OFL.txt). */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/InterVariable-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/InterVariable-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+    U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
 :root {
   color-scheme: light dark;
   /* Brand colours, sampled from the ReelRest logo. */
@@ -18,7 +42,8 @@
   --danger: #e5484d;
   --ok: var(--brand-green);
   --warn: #e5a13c;
-  --shadow: 0 1px 2px rgba(11, 59, 69, 0.06), 0 4px 16px rgba(11, 59, 69, 0.05);
+  /* Flat: a 1px hairline under the card, no blur halo. */
+  --shadow: 0 1px 0 rgba(11, 59, 69, 0.04);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -34,7 +59,7 @@
     --wordmark-reel: #ffffff;
     --danger: #ff6b6f;
     --warn: #f0b25a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 20px rgba(0, 0, 0, 0.2);
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
   }
 }
 
@@ -46,7 +71,9 @@ body {
   width: 340px;
   margin: 0;
   padding: 14px;
-  font: 13px/1.45 system-ui, sans-serif;
+  font: 13px/1.45 "Inter", system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
+  -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--fg);
 }
@@ -78,7 +105,7 @@ body {
 .wordmark {
   margin: 0;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
   color: var(--wordmark-reel);
@@ -150,7 +177,7 @@ body:not(.options-mode) #sites-section {
   gap: 8px;
   margin: 0;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .section-title::before {
@@ -204,7 +231,7 @@ body.options-mode .page-intro {
 .page-intro h2 {
   margin: 0;
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -274,8 +301,7 @@ button:focus-visible {
 button.primary {
   background: var(--brand-gradient);
   color: #fff;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(18, 181, 193, 0.25);
+  font-weight: 600;
 }
 
 button.primary:hover {
@@ -374,7 +400,7 @@ body:not(.options-mode) #options-badge {
   justify-content: center;
   border-radius: 7px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -665,7 +691,7 @@ dialog {
   padding: 22px 20px 16px;
   width: 300px;
   text-align: center;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
 }
 
 /* Frosted dim behind the dialog. */
