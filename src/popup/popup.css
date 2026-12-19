@@ -171,22 +171,10 @@ body:not(.options-mode) #sites-section {
   margin-bottom: 8px;
 }
 
-/* Small accent tick in front of every card title. */
 .section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-}
-
-.section-title::before {
-  content: "";
-  width: 4px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--accent);
 }
 
 /* Inside a card the site rows sit flat on the card. */
