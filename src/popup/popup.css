@@ -28,7 +28,6 @@
   --brand-teal: #12b5c1;
   --brand-green: #3dbe6b;
   --brand-navy: #0b3b45;
-  --brand-gradient: linear-gradient(135deg, var(--brand-teal), var(--brand-green));
 
   --bg: #f2f7f6;
   --fg: #0b3b45;
@@ -38,6 +37,7 @@
   --input-bg: #f7fbfa;
   --accent: #0f8f86; /* text-safe teal-green (AA on white) */
   --accent-soft: #e3f5ee;
+  --on-accent: #ffffff; /* text on solid accent fills */
   --wordmark-reel: var(--brand-navy);
   --danger: #e5484d;
   --ok: var(--brand-green);
@@ -56,6 +56,7 @@
     --input-bg: #0f2f36;
     --accent: #3dcf8e;
     --accent-soft: #17463f;
+    --on-accent: #0e2a30;
     --wordmark-reel: #ffffff;
     --danger: #ff6b6f;
     --warn: #f0b25a;
@@ -170,7 +171,7 @@ body:not(.options-mode) #sites-section {
   margin-bottom: 8px;
 }
 
-/* Small gradient tick in front of every card title, echoing the logo ring. */
+/* Small accent tick in front of every card title. */
 .section-title {
   display: flex;
   align-items: center;
@@ -185,7 +186,7 @@ body:not(.options-mode) #sites-section {
   width: 4px;
   height: 14px;
   border-radius: 2px;
-  background: var(--brand-gradient);
+  background: var(--accent);
 }
 
 /* Inside a card the site rows sit flat on the card. */
@@ -299,8 +300,8 @@ button:focus-visible {
 }
 
 button.primary {
-  background: var(--brand-gradient);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -439,7 +440,7 @@ body:not(.options-mode) #options-badge {
   height: 100%;
   width: 0;
   border-radius: 999px;
-  background: var(--brand-gradient);
+  background: var(--brand-green);
   transition: width 0.3s ease;
 }
 
@@ -599,7 +600,7 @@ body.options-mode .limit-label {
 .topic-check:has(input:checked)::before {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .topic-check:focus-within {
@@ -621,7 +622,7 @@ body.options-mode .limit-label {
   content: "#";
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .topic-remove {
@@ -640,7 +641,7 @@ body.options-mode .limit-label {
 
 .topic-remove:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .custom-topic {
@@ -811,15 +812,14 @@ dialog .confirm-yes {
 .stats-bar span {
   width: 100%;
   min-height: 0;
-  background: var(--brand-gradient);
-  border-radius: 4px 4px 0 0;
-  opacity: 0.85;
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+  opacity: 0.45;
 }
 
 .stats-bar:hover span,
 .stats-bar:focus-visible span {
-  opacity: 1;
-  outline: 2px solid var(--accent-soft);
+  opacity: 0.75;
 }
 
 .stats-bar.is-today span {
