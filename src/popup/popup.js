@@ -213,6 +213,7 @@ class SiteRow {
     const limitLabelEl = this.root.querySelector(".limit-label");
 
     nameEl.textContent = site.domain;
+    nameEl.title = site.domain;
     this.root.querySelector(".site-avatar").textContent = site.domain
       .charAt(0)
       .toUpperCase();

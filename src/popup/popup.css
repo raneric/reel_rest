@@ -394,11 +394,20 @@ body:not(.options-mode) #options-badge {
   background: var(--accent-soft);
 }
 
-.site-name {
+/* Domain on top, status underneath: a long status never squeezes the name. */
+.site-info {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.site-name {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .site-name.over-limit {
@@ -409,6 +418,8 @@ body:not(.options-mode) #options-badge {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
