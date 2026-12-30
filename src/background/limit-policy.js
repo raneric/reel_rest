@@ -65,11 +65,37 @@ export class LimitPolicy {
    * Normalizes a usage record to today (resets stale days).
    * @param {import('./repository.js').UsageRecord|null} prev
    * @param {number} secondsToAdd
+   * @returns {import('./repository.js').UsageRecord}
    */
   static accumulate(prev, secondsToAdd) {
     const today = todayKey();
-    const secondsUsed =
-      prev && prev.date === today ? prev.secondsUsed + secondsToAdd : secondsToAdd;
-    return { date: today, secondsUsed };
+    if (prev?.date !== today) return { date: today, secondsUsed: secondsToAdd };
+    return { ...prev, secondsUsed: prev.secondsUsed + secondsToAdd };
+  }
+
+  /**
+   * Restarts today's timer. The time already spent moves to
+   * `resetSeconds`, so limits start over while stats keep the full day.
+   * @param {import('./repository.js').UsageRecord|null} prev
+   * @returns {import('./repository.js').UsageRecord}
+   */
+  static reset(prev) {
+    const today = todayKey();
+    const spent = prev?.date === today ? this.totalSeconds(prev) : 0;
+    return {
+      date: today,
+      secondsUsed: 0,
+      ...(spent > 0 && { resetSeconds: spent }),
+    };
+  }
+
+  /**
+   * Time really spent on the record's day, resets included. For stats
+   * only: limits must look at `secondsUsed`.
+   * @param {import('./repository.js').UsageRecord} record
+   * @returns {number}
+   */
+  static totalSeconds(record) {
+    return record.secondsUsed + (record.resetSeconds ?? 0);
   }
 }
