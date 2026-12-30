@@ -5,7 +5,7 @@
  */
 
 import { TOPIC_FEEDS, DEFAULT_WARN_MINUTES } from './config.js';
-import { todayKey } from './limit-policy.js';
+import { LimitPolicy, todayKey } from './limit-policy.js';
 import {
   addDays,
   fitToBytes,
@@ -142,14 +142,14 @@ class UsageRepository {
     const all = result[KEYS.USAGE] ?? {};
     const record = updater(all[domain] ?? null);
     all[domain] = record;
-    // The day's record is a running total, so history mirrors it per day.
+    // The day's record holds running totals, so history mirrors it per day.
     let history = pruneHistory(
       result[KEYS.USAGE_HISTORY] ?? {},
       todayKey(),
       HISTORY_LOCAL_DAYS,
     );
     if (record?.date) {
-      history = recordDay(history, record.date, domain, record.secondsUsed);
+      history = recordDay(history, record.date, domain, LimitPolicy.totalSeconds(record));
     }
     await chrome.storage.local.set({
       [KEYS.USAGE]: all,
@@ -243,9 +243,10 @@ class UsageRepository {
           aggregated[domain] = {
             ...prev,
             secondsUsed: prev.secondsUsed + record.secondsUsed,
+            resetSeconds: (prev.resetSeconds ?? 0) + (record.resetSeconds ?? 0),
           };
         } else {
-          aggregated[domain] = { date: today, secondsUsed: record.secondsUsed };
+          aggregated[domain] = { ...record };
         }
       }
     }
@@ -253,29 +254,26 @@ class UsageRepository {
   }
 
   /**
-   * Resets usage for one domain, or for all domains when omitted.
+   * Restarts today's timer for one domain, or for all when omitted. Only
+   * the limit starts over: stats keep the time spent before the reset.
    * Also clears the matching limit-warning flags so a warning can fire
    * again after an (honest) reset.
    * @param {string} [domain]
    */
   async resetUsage(domain) {
     if (domain) {
-      await this.updateUsage(domain, (prev) => ({
-        date: prev?.date ?? '',
-        secondsUsed: 0,
-      }));
+      await this.updateUsage(domain, (prev) => LimitPolicy.reset(prev));
       await this.clearWarnedFlag(domain);
       return;
     }
-    // Past days stay in history (stats); only today is cleared.
-    const result = await chrome.storage.local.get(KEYS.USAGE_HISTORY);
-    const history = { ...(result[KEYS.USAGE_HISTORY] ?? {}) };
-    delete history[todayKey()];
-    await chrome.storage.local.set({
-      [KEYS.USAGE]: {},
-      [KEYS.WARNED]: {},
-      [KEYS.USAGE_HISTORY]: history,
-    });
+    // History is untouched: a reset never changes a day's total.
+    const usage = Object.fromEntries(
+      Object.entries(await this.getAllUsage()).map(([d, record]) => [
+        d,
+        LimitPolicy.reset(record),
+      ]),
+    );
+    await chrome.storage.local.set({ [KEYS.USAGE]: usage, [KEYS.WARNED]: {} });
     await this.pushUsageToSync();
   }
 
@@ -349,9 +347,9 @@ class UsageRepository {
     /** @type {Record<string, number>} */
     const todayRow = {};
     for (const [domain, record] of Object.entries(aggregatedToday)) {
-      if (record?.date === today && record.secondsUsed > 0) {
-        todayRow[domain] = record.secondsUsed;
-      }
+      if (record?.date !== today) continue;
+      const seconds = LimitPolicy.totalSeconds(record);
+      if (seconds > 0) todayRow[domain] = seconds;
     }
     if (Object.keys(todayRow).length > 0) merged[today] = todayRow;
     return { today, history: pruneHistory(merged, today, days) };
@@ -428,7 +426,10 @@ const defaultSettings = Object.freeze({
 /**
  * @typedef {Object} UsageRecord
  * @property {string} date        ISO date (YYYY-MM-DD) the usage belongs to
- * @property {number} secondsUsed Accumulated seconds for that date
+ * @property {number} secondsUsed Seconds counted against the limit, i.e.
+ *                                since that date's last reset
+ * @property {number} [resetSeconds] Seconds spent before that date's
+ *                                resets; counted in stats, not in limits
  */
 
 export const repository = new UsageRepository();
